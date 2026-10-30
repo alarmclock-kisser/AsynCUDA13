@@ -39,11 +39,15 @@ public sealed class ImageObjTests : TestBase
         // Act
         var base64 = await image.AsBase64ImageAsync(format);
         var bytes = Convert.FromBase64String(base64);
+        using var stream = new MemoryStream(bytes);
+        using var decodedImage = new System.Drawing.Bitmap(stream);
 
         // Assert
         base64.ShouldNotBeNullOrWhiteSpace();
         bytes.ShouldNotBeEmpty();
         bytes.ShouldContain(value => value != 0);
+        decodedImage.Width.ShouldBe(2);
+        decodedImage.Height.ShouldBe(2);
     }
 
     [TestMethod]
@@ -80,14 +84,59 @@ public sealed class ImageObjTests : TestBase
     [DataRow(0, 0, 1, 1)]
     [DataRow(-5, -9, 1, 1)]
     [DataRow(40_000, 50_000, 32_768, 32_768)]
-    public void GetSharpSize_ClampsEachDimension(int height, int width, int expectedHeight, int expectedWidth)
+    public void GetDrawingSize_ClampsEachDimension(int height, int width, int expectedHeight, int expectedWidth)
     {
         // Arrange & Act
-        var size = ImageCollection.GetSharpSize(height, width);
+        var size = ImageCollection.GetDrawingSize(height, width);
 
         // Assert
         size.Height.ShouldBe(expectedHeight);
         size.Width.ShouldBe(expectedWidth);
+    }
+
+    [TestMethod]
+    [DataRow("#112233", 17, 34, 51, 255)]
+    [DataRow("#336699FF", 51, 102, 153, 255)]
+    [DataRow("#1234", 17, 34, 51, 68)]
+    public void GetDrawingColor_ParsesRgbAndRgba(string hexColor, int red, int green, int blue, int alpha)
+    {
+        // Arrange & Act
+        var color = ImageCollection.GetDrawingColor(hexColor);
+
+        // Assert
+        color.R.ShouldBe((byte)red);
+        color.G.ShouldBe((byte)green);
+        color.B.ShouldBe((byte)blue);
+        color.A.ShouldBe((byte)alpha);
+    }
+
+    [TestMethod]
+    public async Task GetBytesAsync_PreservesRgbaChannelOrder()
+    {
+        // Arrange
+        using var image = new ImageObj(1, 1, "#336699FF");
+
+        // Act
+        var bytes = (await image.GetBytesAsync(keepImage: true)).ToArray();
+
+        // Assert
+        bytes.ShouldBe(new byte[] { 0x33, 0x66, 0x99, 0xFF });
+    }
+
+    [TestMethod]
+    public void GetPreview_ResizesAndReturnsPng()
+    {
+        // Arrange
+        using var image = new ImageObj(3, 2, "#336699FF");
+
+        // Act
+        var bytes = Convert.FromBase64String(image.GetPreview(4, "png"));
+        using var stream = new MemoryStream(bytes);
+        using var preview = new System.Drawing.Bitmap(stream);
+
+        // Assert
+        preview.Width.ShouldBe(4);
+        preview.Height.ShouldBe(2);
     }
 
     [TestMethod]

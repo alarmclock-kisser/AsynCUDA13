@@ -42,8 +42,7 @@ namespace AsynCUDA13.Shared.Serialization
             {
                 string name = elementType?.Trim() ?? string.Empty;
                 Type? type = string.IsNullOrEmpty(name) ? null
-                    : Type.GetType(name, throwOnError: false, ignoreCase: true)
-                        ?? Type.GetType($"System.{name}", throwOnError: false, ignoreCase: true);
+                    : ResolveTypeName(name);
                 if (type == null)
                 {
                     logger.LogError($"[DataParser] Unknown element type: '{elementType}'.");
@@ -209,16 +208,21 @@ namespace AsynCUDA13.Shared.Serialization
                     return (object) arg; // Fallback to string if no type info is available
                 }
                 string argType = kernelInfo.ArgumentTypes[index];
-                Type? t = Type.GetType(argType, throwOnError: false, ignoreCase: true);
+                if (IsPointerTypeName(argType))
+                {
+                    return ParsePointerValue(arg);
+                }
+
+                Type? t = ResolveTypeName(argType);
                 if (t == null)
                 {
                     return (object) arg; // Fallback to string if type resolution fails
                 }
                 try
                 {
-                    if (t.IsPointer)
+                    if (t == typeof(IntPtr) || t.IsPointer)
                     {
-                        return IntPtr.TryParse(arg, out var ptr) ? ptr : IntPtr.Zero;
+                        return ParsePointerValue(arg);
                     }
 
                     // Convert the argument to the specified type
@@ -243,9 +247,9 @@ namespace AsynCUDA13.Shared.Serialization
                 Type t = typeArray[index];
                 try
                 {
-                    if (t.IsPointer)
+                    if (t == typeof(IntPtr) || t.IsPointer)
                     {
-                        return IntPtr.TryParse(arg, out var ptr) ? ptr : IntPtr.Zero;
+                        return ParsePointerValue(arg);
                     }
 
                     // Convert the argument to the specified type
@@ -275,19 +279,24 @@ namespace AsynCUDA13.Shared.Serialization
                     return arg; // Fallback to original object if no type info is available
                 }
                 string argType = kernelInfo.ArgumentTypes[index];
-                Type? t = Type.GetType(argType, throwOnError: false, ignoreCase: true);
+                if (IsPointerTypeName(argType))
+                {
+                    return arg is IntPtr pointer ? pointer : arg is string pointerText ? ParsePointerValue(pointerText) : IntPtr.Zero;
+                }
+
+                Type? t = ResolveTypeName(argType);
                 if (t == null)
                 {
                     return arg; // Fallback to original object if type resolution fails
                 }
                 try
                 {
-                    if (t.IsPointer)
+                    if (t == typeof(IntPtr) || t.IsPointer)
                     {
-                        return arg is IntPtr ptr ? ptr : IntPtr.Zero;
+                        return arg is IntPtr ptr ? ptr : arg is string pointerText ? ParsePointerValue(pointerText) : IntPtr.Zero;
                     }
                     // Convert the argument to the specified type
-                    return Convert.ChangeType(arg, t);
+                    return Convert.ChangeType(arg, t, System.Globalization.CultureInfo.InvariantCulture);
                 }
                 catch
                 {
@@ -308,12 +317,12 @@ namespace AsynCUDA13.Shared.Serialization
                 Type t = typeArray[index];
                 try
                 {
-                    if (t.IsPointer)
+                    if (t == typeof(IntPtr) || t.IsPointer)
                     {
-                        return arg is IntPtr ptr ? ptr : IntPtr.Zero;
+                        return arg is IntPtr ptr ? ptr : arg is string pointerText ? ParsePointerValue(pointerText) : IntPtr.Zero;
                     }
                     // Convert the argument to the specified type
-                    return Convert.ChangeType(arg, t);
+                    return Convert.ChangeType(arg, t, System.Globalization.CultureInfo.InvariantCulture);
                 }
                 catch
                 {
@@ -322,11 +331,28 @@ namespace AsynCUDA13.Shared.Serialization
             }).ToArray() ?? [];
         }
 
+        private static bool IsPointerTypeName(string typeName)
+        {
+            return typeName.EndsWith('*') ||
+                string.Equals(typeName, nameof(IntPtr), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static IntPtr ParsePointerValue(string value)
+        {
+            return IntPtr.TryParse(value, out IntPtr pointer) ? pointer : IntPtr.Zero;
+        }
+
+        private static Type? ResolveTypeName(string typeName)
+        {
+            return Type.GetType(typeName, throwOnError: false, ignoreCase: true)
+                ?? Type.GetType($"System.{typeName}", throwOnError: false, ignoreCase: true);
+        }
+
         public static Type[] ParseArgumentTypes(IEnumerable<string> typeNames)
         {
             return typeNames.Select(typeName =>
             {
-                Type? t = Type.GetType(typeName, throwOnError: false, ignoreCase: true);
+                Type? t = ResolveTypeName(typeName);
                 return t ?? typeof(object); // Fallback to object if type resolution fails
             }).ToArray();
         }

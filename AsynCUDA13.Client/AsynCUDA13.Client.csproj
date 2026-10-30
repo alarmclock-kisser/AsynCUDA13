@@ -11,27 +11,26 @@
   </ItemGroup>
 
   <ItemGroup>
-	  <OpenApiReference Include="swagger.json" ClassName="InternalClient" Options="/generateDtoTypes:false /operationGenerationMode:SingleClientFromOperationId /generateClientClasses:true /generateResponseClasses:false /additionalNamespaceUsages:AsynCUDA13.Shared.Interfaces,AsynCUDA13.Shared.Api.Payloads,AsynCUDA13.Shared.Api.Requests,AsynCUDA13.Shared.Api.Responses,AsynCUDA13.Shared.RuntimeDtos,AsynCUDA13.Shared.MediaDtos,Microsoft.AspNetCore.Mvc" />
+    <Compile Include="$(IntermediateOutputPath)swaggerClient.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.12" />
-    <PackageReference Include="Microsoft.Extensions.ApiDescription.Client" Version="10.0.11">
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.13" />
+    <PackageReference Include="NSwag.MSBuild" Version="14.7.1">
       <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="NSwag.ApiDescription.Client" Version="14.7.1">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.0-preview.1.25120.3" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AsynCUDA13.Shared\AsynCUDA13.Shared.csproj" />
   </ItemGroup>
+
+  <Target Name="GenerateInternalClient" BeforeTargets="CoreCompile">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="$(NSwagExe_Net80) openapi2csclient /input:swagger.json /output:$(IntermediateOutputPath)swaggerClient.cs /className:InternalClient /namespace:AsynCUDA13.Client /generateDtoTypes:false /operationGenerationMode:SingleClientFromOperationId /generateClientClasses:true /generateResponseClasses:false /additionalNamespaceUsages:AsynCUDA13.Shared.Interfaces,AsynCUDA13.Shared.Api.Payloads,AsynCUDA13.Shared.Api.Requests,AsynCUDA13.Shared.Api.Responses,AsynCUDA13.Shared.RuntimeDtos,AsynCUDA13.Shared.MediaDtos,Microsoft.AspNetCore.Mvc" />
+  </Target>
 
 </Project>

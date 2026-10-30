@@ -4,6 +4,7 @@
   <Project Path="AsynCUDA13.Media/AsynCUDA13.Media.csproj" />
   <Project Path="AsynCUDA13.OpenClBackend/AsynCUDA13.OpenClBackend.csproj" Id="c5b8fb0e-28b4-4f5a-b5aa-b059539998cb" />
   <Project Path="AsynCUDA13.Runtime/AsynCUDA13.Runtime.csproj" />
+  <Project Path="AsynCUDA12.Runtime/AsynCUDA12.Runtime.csproj" />
   <Project Path="AsynCUDA13.Shared/AsynCUDA13.Shared.csproj" />
   <Project Path="AsynCUDA13.Tests/AsynCUDA13.Tests.csproj" />
   <Project Path="AsynCUDA13.WebApp/AsynCUDA13.WebApp.csproj" Id="25336c24-7a66-4a1e-b41f-ef89da4fd2ef" />

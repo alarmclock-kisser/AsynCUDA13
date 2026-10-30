@@ -1,20 +1,15 @@
-﻿using AsynCUDA13.Shared.Interfaces;
+using AsynCUDA13.Shared.Interfaces;
 using AsynCUDA13.Shared.RuntimeDtos;
-using ManagedCuda;
 using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace AsynCUDA13.Runtime
 {
     /// <summary>
     /// Interface for the CUDA service — used by controllers and tests for mocking.
     /// </summary>
-    public interface ICudaService : IRuntimeService
+    public interface ICudaService : ICudaRuntimeService
     {
-        int ThreadsActive { get; }
-        int ThreadsIdle { get; }
-
         bool Initialize(string name, bool exactMatch = false);
 
 

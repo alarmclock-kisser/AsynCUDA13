@@ -16,7 +16,7 @@ namespace AsynCUDA13.Api.Services.DtoBuilders
         {
             var contextInfo = new RuntimeContextInfo
             {
-                RuntimeType = service is ICudaService ? "CUDA" : service is IOpenClService ? "OpenCL" : "N/A",
+                RuntimeType = service is ICudaRuntimeService ? "CUDA" : service is IOpenClService ? "OpenCL" : "N/A",
                 DeviceInfo = BuildRuntimeDeviceInfo(service, null),
                 UsageInfo = BuildRuntimeUsageInfo(service),
                 MemoryInfos = BuildRuntimeMemoryInfos(service),
@@ -52,8 +52,8 @@ namespace AsynCUDA13.Api.Services.DtoBuilders
 
         public static RuntimeDeviceInfo[] BuildRuntimeAllDeviceInfos(IRuntimeService service)
         {
-            return !service.GetType().IsAssignableTo(typeof(ICudaService)) && !service.GetType().IsAssignableTo(typeof(IOpenClService))
-                ? throw new ArgumentException("IRuntimeService service must be a type that implements IRuntimeService and is either ICudaService or IOpenClService.")
+            return service is not ICudaRuntimeService && service is not IOpenClService
+                ? throw new ArgumentException("IRuntimeService service must be a type that implements IRuntimeService and is either ICudaRuntimeService or IOpenClService.")
                 : service.TotalAvailableDeviceProperties.Select((props, index) => new RuntimeDeviceInfo
             {
                 RuntimeType = service.RuntimeType,
@@ -73,8 +73,8 @@ namespace AsynCUDA13.Api.Services.DtoBuilders
 
             var info = new RuntimeUsageInfo
             {
-                ActiveThreads = service is ICudaService ? (service as ICudaService)?.ThreadsActive ?? 0 : 0,
-                IdleThreads = service is ICudaService ? (service as ICudaService)?.ThreadsIdle ?? 0 : 0,
+                ActiveThreads = service is ICudaRuntimeService cudaService ? cudaService.ThreadsActive : 0,
+                IdleThreads = service is ICudaRuntimeService cudaRuntimeService ? cudaRuntimeService.ThreadsIdle : 0,
                 TotalAllocations = service.TotalAllocations,
                 TotalAllocatedBytes = service.TotalAllocatedBytes.ToString()
             };

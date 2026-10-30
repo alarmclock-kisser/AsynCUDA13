@@ -60,6 +60,33 @@ public sealed class AudioObjTests : TestBase
     }
 
     [TestMethod]
+    [DataRow(0, false)]
+    [DataRow(8, true)]
+    public async Task GenerateWaveform_ReturnsBitmapForEmptyAndNonEmptyAudio(int sampleCount, bool expectsVisiblePixels)
+    {
+        // Arrange
+        float[] samples = Enumerable.Range(0, sampleCount).Select(index => index % 2 == 0 ? 1f : -1f).ToArray();
+        using var audio = new AudioObj(this.Logger, samples, 8_000, 1, 32);
+
+        // Act
+        using var waveform = audio.GenerateWaveform(8, 4);
+        byte[] rgba = (await waveform.GetBytesAsync(keepImage: true)).ToArray();
+
+        // Assert
+        waveform.Width.ShouldBe(8);
+        waveform.Height.ShouldBe(4);
+        rgba.Length.ShouldBe(8 * 4 * 4);
+        if (expectsVisiblePixels)
+        {
+            rgba.Chunk(4).ShouldContain(pixel => pixel.SequenceEqual(new byte[] { 0, 123, 255, 255 }));
+        }
+        else
+        {
+            rgba.Chunk(4).ShouldAllBe(pixel => pixel.SequenceEqual(new byte[] { 0, 0, 0, 0 }));
+        }
+    }
+
+    [TestMethod]
     [DataRow(0)]
     [DataRow(-1)]
     public void GetChunks_WithInvalidChunkSize_Throws(int chunkSize)

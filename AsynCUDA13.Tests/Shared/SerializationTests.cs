@@ -179,6 +179,99 @@ public sealed class SerializationTests : TestBase
         parsed.ShouldBe(new object[] { 42, 1.5f, true, "text" });
     }
 
+    [TestMethod]
+    [DataRow("Int32", "Single")]
+    [DataRow("System.Int32", "System.Single")]
+    [DataRow("int32", "single")]
+    [DataRow("System.Int32, System.Private.CoreLib", "System.Single, System.Private.CoreLib")]
+    public void ParseArgumentValues_ConvertsMixedCadArgumentsFromKernelInfo(string integerType, string floatType)
+    {
+        // Arrange
+        var kernelInfo = new RuntimeKernelInfo
+        {
+            ArgumentNames = ["sceneData", "primitiveCount", "outputPixels", "width", "height", "eyeX", "focalLength"],
+            ArgumentTypes = ["IntPtr", integerType, "IntPtr", integerType, integerType, floatType, floatType]
+        };
+        string[] values = ["123", "1", "456", "640", "480", "-1.25", "1.5e2"];
+        object[] expected = [new IntPtr(123), 1, new IntPtr(456), 640, 480, -1.25f, 150f];
+
+        // Act
+        object[] parsedStrings = DataParser.ParseArgumentValues(values, kernelInfo);
+        object[] parsedObjects = DataParser.ParseArgumentValues(values.Cast<object>(), kernelInfo);
+        Type[] types = DataParser.ParseArgumentTypes([integerType, floatType]);
+
+        // Assert
+        parsedStrings.ShouldBe(expected);
+        parsedObjects.ShouldBe(expected);
+        types.ShouldBe([typeof(int), typeof(float)]);
+    }
+
+    [TestMethod]
+    [DataRow("not-an-integer", "Int32")]
+    [DataRow("not-a-float", "Single")]
+    [DataRow("123", "UnknownType")]
+    public void ParseArgumentValues_WithInvalidScalar_PreservesValueForValidation(string value, string type)
+    {
+        // Arrange
+        var kernelInfo = new RuntimeKernelInfo { ArgumentNames = ["value"], ArgumentTypes = [type] };
+
+        // Act
+        object[] result = DataParser.ParseArgumentValues([value], kernelInfo);
+
+        // Assert
+        result.ShouldHaveSingleItem().ShouldBe(value);
+    }
+
+    [TestMethod]
+    [DataRow("de-DE")]
+    [DataRow("en-US")]
+    public void ParseArgumentValues_UsesInvariantCultureForObjectArguments(string culture)
+    {
+        // Arrange
+        var originalCulture = System.Globalization.CultureInfo.CurrentCulture;
+        var kernelInfo = new RuntimeKernelInfo { ArgumentNames = ["value"], ArgumentTypes = ["Single"] };
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+
+            // Act
+            object[] result = DataParser.ParseArgumentValues(new object[] { "1.25" }, kernelInfo);
+
+            // Assert
+            result.ShouldHaveSingleItem().ShouldBe(1.25f);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    [TestMethod]
+    [DataRow("356000", 356000L)]
+    [DataRow("0", 0L)]
+    [DataRow("not-a-pointer", 0L)]
+    public void ParseArgumentValues_ConvertsIntPtrArguments(string value, long expected)
+    {
+        // Arrange
+        RuntimeKernelInfo kernelInfo = new()
+        {
+            ArgumentNames = ["sceneData"],
+            ArgumentTypes = ["IntPtr"]
+        };
+        IntPtr expectedPointer = new(expected);
+
+        // Act
+        object[] parsedFromKernelInfo = DataParser.ParseArgumentValues([value], kernelInfo);
+        object[] parsedFromTypes = DataParser.ParseArgumentValues([value], [typeof(IntPtr)]);
+
+        // Assert
+        parsedFromKernelInfo.ShouldHaveSingleItem().ShouldBe(expectedPointer);
+        parsedFromTypes.ShouldHaveSingleItem().ShouldBe(expectedPointer);
+        kernelInfo.PointerArgumentTypes.ContainsKey(0).ShouldBeTrue();
+        kernelInfo.PointerArgumentTypes[0].ShouldBe("IntPtr");
+        kernelInfo.IsPointerArgument(0).ShouldBe("IntPtr");
+    }
+
     private static async Task AssertRoundTripAsync<T>(T[] source) where T : unmanaged
     {
         var payload = await DataSerializer.SerializeAsync(source) as SimdPayload1D;

@@ -1,22 +1,42 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
   </ItemGroup>
 
 
   <ItemGroup>
+    <ProjectReference Include="..\AsynCUDA12.Runtime\AsynCUDA12.Runtime.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\AsynCUDA13.Media\AsynCUDA13.Media.csproj" />
     <ProjectReference Include="..\AsynCUDA13.OpenClBackend\AsynCUDA13.OpenClBackend.csproj" />
     <ProjectReference Include="..\AsynCUDA13.Runtime\AsynCUDA13.Runtime.csproj" />
     <ProjectReference Include="..\AsynCUDA13.Shared\AsynCUDA13.Shared.csproj" />
   </ItemGroup>
+
+  <Target Name="CopyCuda12RuntimeDependencies" AfterTargets="Build">
+    <ItemGroup>
+      <Cuda12RuntimeFiles Include="..\AsynCUDA12.Runtime\bin\$(Configuration)\net10.0\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(Cuda12RuntimeFiles)"
+          DestinationFiles="@(Cuda12RuntimeFiles->'$(OutDir)Cuda12Runtime\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyCuda12RuntimeDependenciesToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <Cuda12RuntimePublishFiles Include="..\AsynCUDA12.Runtime\bin\$(Configuration)\net10.0\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(Cuda12RuntimePublishFiles)"
+          DestinationFiles="@(Cuda12RuntimePublishFiles->'$(PublishDir)Cuda12Runtime\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

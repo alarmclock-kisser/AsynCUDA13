@@ -13,7 +13,7 @@ namespace AsynCUDA13.Api.Controllers
     public abstract class ApiControllerBase : ControllerBase
     {
         protected readonly IRuntimeService backend;
-        protected readonly ICudaService? cuda;
+        protected readonly ICudaRuntimeService? cuda;
         protected readonly IOpenClService? opencl;
         protected readonly IRollingFileMemoryLogger logger;
         protected readonly string RuntimeType = "N/A";
@@ -24,7 +24,7 @@ namespace AsynCUDA13.Api.Controllers
         {
             this.logger = logger;
             this.backend = backend;
-            if (backend is ICudaService cudaService)
+            if (backend is ICudaRuntimeService cudaService)
             {
                 this.backend = cudaService;
                 this.cuda = cudaService;
@@ -63,18 +63,18 @@ namespace AsynCUDA13.Api.Controllers
                 {
                     null => "returned nothing",
 
-                    // Prüfung auf Liste/Array (DTOs)
+                    // Prï¿½fung auf Liste/Array (DTOs)
                     IEnumerable<object> array when array.Any() => $"returned {((ICollection) array).Count} DTOs",
                     IEnumerable<object> => "returned nothing",
 
-                    // Prüfung auf ProblemDetails (wie im Ansatz begonnen)
+                    // Prï¿½fung auf ProblemDetails (wie im Ansatz begonnen)
                     ProblemDetails pd => $"ProblemDetails: Title={pd.Title}, Detail={pd.Detail}, Status={pd.Status}",
 
-                    // Prüfung auf einfache Werte (Primitive, Strings, etc.)
+                    // Prï¿½fung auf einfache Werte (Primitive, Strings, etc.)
                     string s => string.IsNullOrEmpty(s) ? "returned nothing" : s,
                     var v when v.GetType().IsPrimitive || v is decimal => $"returned <{v.GetType().Name}> '{v.ToString()}'" ?? "returned nothing",
 
-                    // Fallback für einzelne JSON-Objekte / DTOs
+                    // Fallback fï¿½r einzelne JSON-Objekte / DTOs
                     _ => "returned some DTO"
                 };
             }

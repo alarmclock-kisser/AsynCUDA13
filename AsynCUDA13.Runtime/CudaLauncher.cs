@@ -445,17 +445,19 @@ namespace AsynCUDA13.Runtime
                     this.Kernel.GridDimensions = new dim3(gridSize, 1, 1);
                 }
 
-                var nullPtrArgs = arguments.Select((a, i) => a is IntPtr && a.Equals(IntPtr.Zero));
-
-                object[] kernelArguments = arguments.Select((argument, index) =>
-                    argTypesSignature[index].IsPointer && argument is IntPtr pointer
-                        ? pointer.Equals(IntPtr.Zero) ? this.Register : new CUdeviceptr(pointer)
-                        : argument).ToArray();
+                object[] kernelArguments = arguments.ToArray();
+                response.ResultPointers = this.SetArgumentValues(ref kernelArguments, argTypesSignature)?.Select(np => np.ToString()).ToArray();
+                if (response.ResultPointers == null)
+                {
+                    await this.Logger.LogAsync("SetArgumentValues() failed to set kernel arguments.");
+                    return null;
+                }
 
                 // EXEC. Use the synchronous launch here so the configured grid and block dimensions
                 // are applied by the same path as the dedicated image launcher before the output is read.
                 this.Kernel.Run(kernelArguments);
                 this.Context.Synchronize();
+                response.Success = true;
             }
             catch (Exception ex)
             {
@@ -502,8 +504,9 @@ namespace AsynCUDA13.Runtime
             }
 
             // Verify arguments match Kernel signature
-            Type[] argTypes = arguments.Select(a => a?.GetType() ?? typeof(object)).ToArray();
             Type[] argTypesSignature = this.Compiler.GetArguments(null).Values.ToArray();
+            arguments = DataParser.AreAllArgumentsString(arguments) ? DataParser.ParseArgumentValues(arguments.Cast<string>(), argTypesSignature) : arguments;
+            Type[] argTypes = arguments.Select(a => a?.GetType() ?? typeof(object)).ToArray();
             if (argTypes.Length != argTypesSignature.Length)
             {
                 this.Logger.Log($"Kernel argument count does not match signature '{kernelName ?? "N/A"}': expected {argTypesSignature.Length}, got {argTypes.Length}.");
@@ -570,7 +573,8 @@ namespace AsynCUDA13.Runtime
                     this.Kernel.GridDimensions = new dim3(gridSize, 1, 1);
                 }
 
-                response.ResultPointers = this.SetArgumentValues(ref arguments, argTypes)?.Select(np => np.ToString()).ToArray() ?? null;
+                object[] kernelArguments = arguments.ToArray();
+                response.ResultPointers = this.SetArgumentValues(ref kernelArguments, argTypes)?.Select(np => np.ToString()).ToArray() ?? null;
                 if (response.ResultPointers == null)
                 {
                     this.Logger.LogError("SetArgumentValues() returned null which means that at least one arg could not been set or pointer(s) null.");
@@ -579,8 +583,9 @@ namespace AsynCUDA13.Runtime
 
                 // EXEC. Use the synchronous launch here so the configured grid and block dimensions
                 // are applied by the same path as the dedicated image launcher before the output is read.
-                this.Kernel.Run(arguments);
+                this.Kernel.Run(kernelArguments);
                 this.Context.Synchronize();
+                response.Success = true;
             }
             catch (Exception ex)
             {

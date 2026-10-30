@@ -30,7 +30,7 @@ namespace AsynCUDA13.Shared.RuntimeDtos
                 Dictionary<int, string> pointerArgTypes = [];
                 for (int i = 0; i < this.ArgumentTypes.Length; i++)
                 {
-                    if (this.ArgumentTypes[i].EndsWith("*"))
+                    if (IsPointerTypeName(this.ArgumentTypes[i]))
                     {
                         pointerArgTypes[i] = this.ArgumentTypes[i];
                     }
@@ -39,6 +39,12 @@ namespace AsynCUDA13.Shared.RuntimeDtos
             }
         }
 
+        private static bool IsPointerTypeName(string typeName)
+        {
+            return typeName.EndsWith("*") ||
+                string.Equals(typeName, "IntPtr", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(typeName, "UIntPtr", StringComparison.OrdinalIgnoreCase);
+        }
 
         public string? IsPointerArgument(int index, bool returnPointerType = true)
         {
@@ -47,7 +53,7 @@ namespace AsynCUDA13.Shared.RuntimeDtos
                 return null;
             }
             string type = this.ArgumentTypes[index];
-            return type.EndsWith("*") ? returnPointerType ? type : type.Replace("*", "").Trim() :  null;
+            return IsPointerTypeName(type) ? returnPointerType ? type : type.Replace("*", "").Trim() : null;
         }
 
         public string? IsPointerArgument(string? argumentName, bool returnPointerType = true)

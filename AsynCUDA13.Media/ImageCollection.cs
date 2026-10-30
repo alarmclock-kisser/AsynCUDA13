@@ -1,12 +1,8 @@
-﻿using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
 using AsynCUDA13.Shared.Interfaces;
-using Color = SixLabors.ImageSharp.Color;
-using Size = SixLabors.ImageSharp.Size;
 
 namespace AsynCUDA13.Media
 {
@@ -104,7 +100,6 @@ namespace AsynCUDA13.Media
             long ptr = pointer ?? (long.TryParse(info.Pointer, out var p) ? p : 0);
             ImageObj obj = new(info.Width, info.Height)
             {
-                Img = emptyData ? null : new Image<Rgba32>(info.Width, info.Height),
                 Bitdepth = info.BitDepth,
                 Channels = info.Channels,
                 FilePath = info.FilePath,
@@ -114,6 +109,12 @@ namespace AsynCUDA13.Media
                 Pointer = ptr,
                 Meta = info.Meta
             };
+
+            if (emptyData)
+            {
+                obj.Img?.Dispose();
+                obj.Img = null;
+            }
 
             if (tryAdd)
             {
@@ -284,10 +285,7 @@ namespace AsynCUDA13.Media
             {
                 ImageObj? obj = await Task.Run(() =>
                 {
-                    using Image<Rgba32> image = SixLabors.ImageSharp.Image.Load<Rgba32>(stream);
-                    Byte[] pixelData = new Byte[image.Width * image.Height * 4];
-                    image.CopyPixelDataTo(pixelData);
-                    return new ImageObj(pixelData, image.Width, image.Height, resourceName);
+                    return new ImageObj(stream, resourceName);
                 });
 
                 return obj;
@@ -434,7 +432,7 @@ namespace AsynCUDA13.Media
 
 
 
-        public static Size GetSharpSize(int height, int width)
+        public static Size GetDrawingSize(int height, int width)
         {
             width = Math.Clamp(width, 1, 32768);
             height = Math.Clamp(height, 1, 32768);
@@ -442,35 +440,39 @@ namespace AsynCUDA13.Media
             return new Size(width, height);
         }
 
-        public static Color? GetSharpColor(System.Drawing.Color color)
-        {
-            return color == System.Drawing.Color.Empty ?  null :  SixLabors.ImageSharp.Color.FromRgba(color.R, color.G, color.B, color.A);
-        }
-
-        public static Color GetSharpColor(string hexColor = "#00000000")
+        public static Color GetDrawingColor(string hexColor = "#00000000")
         {
             if (string.IsNullOrWhiteSpace(hexColor))
             {
-                hexColor = "#00000000";
+                return Color.Transparent;
             }
-            if (!hexColor.StartsWith("#"))
-            {
-                hexColor = "#" + hexColor;
-            }
+
+            string value = hexColor.Trim().TrimStart('#');
             try
             {
-                return SixLabors.ImageSharp.Color.ParseHex(hexColor);
+                return value.Length switch
+                {
+                    3 => Color.FromArgb(255, ParseHexPair(value[0], value[0]), ParseHexPair(value[1], value[1]), ParseHexPair(value[2], value[2])),
+                    4 => Color.FromArgb(ParseHexPair(value[3], value[3]), ParseHexPair(value[0], value[0]), ParseHexPair(value[1], value[1]), ParseHexPair(value[2], value[2])),
+                    6 => Color.FromArgb(255, ParseHexByte(value, 0), ParseHexByte(value, 2), ParseHexByte(value, 4)),
+                    8 => Color.FromArgb(ParseHexByte(value, 6), ParseHexByte(value, 0), ParseHexByte(value, 2), ParseHexByte(value, 4)),
+                    _ => Color.Transparent
+                };
             }
-            catch
+            catch (FormatException)
             {
-                return SixLabors.ImageSharp.Color.FromRgba(0, 0, 0, 0);
+                return Color.Transparent;
             }
         }
 
-        public static System.Drawing.Color GetDrawingColor(Color color)
+        private static int ParseHexByte(string value, int startIndex)
         {
-            var rgba = color.ToPixel<Rgba32>();
-            return System.Drawing.Color.FromArgb(rgba.A, rgba.R, rgba.G, rgba.B);
+            return Convert.ToInt32(value.Substring(startIndex, 2), 16);
+        }
+
+        private static int ParseHexPair(char first, char second)
+        {
+            return Convert.ToInt32($"{first}{second}", 16);
         }
 
         // Fügen Sie diese statische Eigenschaft in die Klasse ImageCollection ein

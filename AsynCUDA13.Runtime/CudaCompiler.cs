@@ -485,7 +485,7 @@ namespace AsynCUDA13.Runtime
                 long deltaMicros = sw.ElapsedTicks / (Stopwatch.Frequency / (1000L * 1000L));
                 if (!silent)
                 {
-                    this.Logger.Log($"Kernel loaded within {deltaMicros.ToString("N0")} µs");
+                    this.Logger.Log($"Kernel loaded within {deltaMicros.ToString("N0")} ï¿½s");
                 }
             }
             catch (Exception ex)
@@ -570,7 +570,7 @@ namespace AsynCUDA13.Runtime
             try
             {
                 // Compile kernel
-                rtc.Compile([]);
+                rtc.Compile(this.GetNvrtcOptions());
                 log = rtc.GetLogAsString();
 
                 if (log.Length > 0)
@@ -588,7 +588,7 @@ namespace AsynCUDA13.Runtime
                 long deltaMicros = sw.ElapsedTicks / (Stopwatch.Frequency / (1000L * 1000L));
                 if (!silent)
                 {
-                    this.Logger.Log($"Compiled within {deltaMicros} µs. Repo\\" + Path.GetRelativePath(KernelPath, logpath));
+                    this.Logger.Log($"Compiled within {deltaMicros} ï¿½s. Repo\\" + Path.GetRelativePath(KernelPath, logpath));
                 }
 
                 // Get ptx code
@@ -615,6 +615,12 @@ namespace AsynCUDA13.Runtime
 
         }
 
+        private string[] GetNvrtcOptions()
+        {
+            Version capability = this.Context.GetDeviceInfo().ComputeCapability;
+            return [$"--gpu-architecture=compute_{capability.Major}{capability.Minor}"];
+        }
+
         /// <summary>
         /// Compiles a CUDA kernel from a raw string.
         /// </summary>
@@ -635,7 +641,8 @@ namespace AsynCUDA13.Runtime
             // Set context for thread-affine CUDA operations
             this.Context.SetCurrent();
 
-            string kernelName = kernelstring.Split("void ")[1].Split("(")[0];
+            string kernelName = DataParser.ExtractKernelName(kernelstring)
+                ?? throw new ArgumentException("CUDA source must declare a __global__ void kernel.", nameof(kernelstring));
 
             string logpath = Path.Combine(KernelPath, "Logs", kernelName + ".log");
 
@@ -659,7 +666,7 @@ namespace AsynCUDA13.Runtime
             try
             {
                 // Compile kernel
-                rtc.Compile([]);
+                rtc.Compile(this.GetNvrtcOptions());
                 log = rtc.GetLogAsString();
 
                 if (log.Length > 0)
@@ -678,7 +685,7 @@ namespace AsynCUDA13.Runtime
                 long deltaMicros = sw.ElapsedTicks / (Stopwatch.Frequency / (1000L * 1000L));
                 if (!silent)
                 {
-                    this.Logger.Log($"Compiled within {deltaMicros} µs. Repo\\" + Path.GetRelativePath(KernelPath, logpath));
+                    this.Logger.Log($"Compiled within {deltaMicros} ï¿½s. Repo\\" + Path.GetRelativePath(KernelPath, logpath));
                 }
 
 
@@ -795,10 +802,15 @@ namespace AsynCUDA13.Runtime
                 }
             }
 
-            // Get name between "void " and "("
-            int start = code.IndexOf("void ") + "void ".Length;
-            int end = code.IndexOf("(", start);
-            string name = code.Substring(start, end - start);
+            string? name = DataParser.ExtractKernelName(code);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                if (!silent)
+                {
+                    this.Logger.Log("Kernel string does not contain a __global__ void entry point");
+                }
+                return null;
+            }
 
             // Trim every line ends from empty spaces (split -> trim -> aggregate)
             code = code.Split("\n").Select(x => x.TrimEnd()).Aggregate((x, y) => x + "\n" + y);

@@ -9,19 +9,12 @@
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Radzen.Blazor" Version="11.2.5" />
+    <PackageReference Include="Radzen.Blazor" Version="12.1.5" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AsynCUDA13.Client\AsynCUDA13.Client.csproj" />
     <ProjectReference Include="..\AsynCUDA13.Shared\AsynCUDA13.Shared.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="..\AsynCUDA13.Runtime\Kernels\CU\cad_transform_vertices.cu" Link="Kernels\CAD\cad_transform_vertices.cu" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\AsynCUDA13.OpenClBackend\Kernels\cad_transform_vertices.cl" Link="Kernels\CAD\cad_transform_vertices.cl" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\AsynCUDA13.Runtime\Kernels\CU\cad_render_scene.cu" Link="Kernels\CAD\cad_render_scene.cu" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\AsynCUDA13.OpenClBackend\Kernels\cad_render_scene.cl" Link="Kernels\CAD\cad_render_scene.cl" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

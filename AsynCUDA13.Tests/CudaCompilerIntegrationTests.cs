@@ -35,6 +35,23 @@ namespace AsynCUDA13.Tests
         }
 
         [TestMethod]
+        public void CompileString_WithDeviceHelperBeforeKernel_UsesGlobalEntryPointName()
+        {
+            // Arrange
+            const string source = "__device__ void cad_consider_triangle() {} extern \"C\" __global__ void cad_render_scene(float* output, int width) { int index = blockIdx.x * blockDim.x + threadIdx.x; if (index < width) output[index] = 0.0f; }";
+            var compiler = this.service!.Compiler!;
+
+            // Act
+            string? ptxPath = compiler.CompileKernel(source);
+
+            // Assert
+            ptxPath.ShouldNotBeNullOrWhiteSpace();
+            File.Exists(ptxPath).ShouldBeTrue();
+            Path.GetFileNameWithoutExtension(ptxPath).ShouldBe("cad_render_scene");
+            compiler.PrecompileKernel(source).ShouldBe("cad_render_scene");
+        }
+
+        [TestMethod]
         public void CompileCuFileAndEnumerateKernelFiles()
         {
             var compiler = this.service!.Compiler!;

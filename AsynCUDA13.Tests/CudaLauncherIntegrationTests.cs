@@ -1,4 +1,7 @@
 using AsynCUDA13.Runtime;
+using AsynCUDA13.Shared.RuntimeDtos;
+using AsynCUDA13.Shared.Serialization;
+using System.Globalization;
 using Shouldly;
 
 namespace AsynCUDA13.Tests
@@ -13,6 +16,38 @@ namespace AsynCUDA13.Tests
         public void Initialize()
         {
             this.service = HardwareTestGuard.CreateCudaService(this.Logger);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task CadKernel_RendersWithApiParsedArguments(bool asyncCall)
+        {
+            // Arrange
+            var service = Require(this.service);
+            var compiler = Require(service.Compiler);
+            string source = compiler.GetKernelCode("cad_render_scene").ShouldNotBeNull();
+            compiler.CompileKernel(source).ShouldNotBeNull();
+            var definition = compiler.GetArguments("cad_render_scene");
+            var info = new RuntimeKernelInfo { ArgumentNames = definition.Keys.ToArray(), ArgumentTypes = definition.Values.Select(type => type.Name).ToArray() };
+            const int width = 17;
+            const int height = 11;
+            var scene = Require(service.PushData(new float[10]));
+            var image = Require(service.PushData(new float[width * height]));
+            float[] camera = [0f, 2f, 5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, -1f, 25f];
+            string[] values = [scene.IndexPointer.ToString(), "0", image.IndexPointer.ToString(), width.ToString(CultureInfo.InvariantCulture), height.ToString(CultureInfo.InvariantCulture), .. camera.Select(value => value.ToString(CultureInfo.InvariantCulture))];
+            object[] arguments = DataParser.ParseArgumentValues(values, info);
+
+            // Act
+            var launcher = Require(service.Launcher);
+            var response = asyncCall ? await launcher.ExecuteAsync("cad_render_scene", arguments) : launcher.Execute("cad_render_scene", arguments);
+            var pixels = Require(service.PullData<float>(image.IndexPointer));
+
+            // Assert
+            response.ShouldNotBeNull().Success.ShouldBeTrue();
+            arguments.Select(value => value.GetType()).ShouldBe(definition.Values.ToArray());
+            pixels.Length.ShouldBe(width * height);
+            pixels.ShouldAllBe(pixel => BitConverter.SingleToInt32Bits(pixel) != 0);
         }
 
         [TestCleanup]

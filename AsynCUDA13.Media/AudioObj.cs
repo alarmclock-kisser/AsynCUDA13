@@ -7,9 +7,6 @@ using NAudio.Wave.SampleProviders;
 using System.Globalization;
 using AsynCUDA13.Shared;
 using AsynCUDA13.Shared.Interfaces;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 
 namespace AsynCUDA13.Media
 {
@@ -100,7 +97,7 @@ namespace AsynCUDA13.Media
                     }
 
                     var buffer = new float[totalSamples];
-                    int samplesRead = reader.Read(buffer, 0, totalSamples);
+                    int samplesRead = reader.Read(buffer.AsSpan(0, totalSamples));
                     if (samplesRead < 0)
                     {
                         samplesRead = 0;
@@ -254,7 +251,7 @@ namespace AsynCUDA13.Media
                     var resampledList = new List<float>();
                     float[] buffer = new float[8192];
                     int samplesRead;
-                    while ((samplesRead = resampler.Read(buffer, 0, buffer.Length)) > 0)
+                    while ((samplesRead = resampler.Read(buffer.AsSpan())) > 0)
                     {
                         // AddRange for performance and to avoid multiple resizes
                         if (samplesRead == buffer.Length)
@@ -306,7 +303,6 @@ namespace AsynCUDA13.Media
                     Byte[] byteData = new Byte[this.Data.Length * sizeof(float)];
                     var provider = new BufferedWaveProvider(sourceFormat)
                     {
-                        BufferLength = byteData.Length,
                         ReadFully = false
                     };
                     Buffer.BlockCopy(this.Data, 0, byteData, 0, byteData.Length);
@@ -341,7 +337,7 @@ namespace AsynCUDA13.Media
                     var rechanneledList = new List<float>();
                     float[] buffer = new float[8192];
                     int samplesRead;
-                    while ((samplesRead = rechanneledProvider.Read(buffer, 0, buffer.Length)) > 0)
+                    while ((samplesRead = rechanneledProvider.Read(buffer.AsSpan())) > 0)
                     {
                         if (samplesRead == buffer.Length)
                         {
@@ -643,35 +639,34 @@ namespace AsynCUDA13.Media
                 return new ImageObj(0, 0);
             }
 
-            var waveformImage = new Image<Rgba32>(width, height);
-
             if (this.Data.Length == 0)
             {
-                var emptyImageObj = new ImageObj(width, height, "#00000000");
-                return emptyImageObj;
+                return new ImageObj(width, height);
             }
 
-            // Farben für die Wellenform definieren
-            var lineColor = SixLabors.ImageSharp.Color.FromRgb(0, 123, 255);
-
-            // Audio-Daten für die Wellenform normalisieren
-            float maxAmplitude = this.Data.Length > 0 ? this.Data.Max(Math.Abs) : 1f;
+            float maxAmplitude = this.Data.Max(Math.Abs);
             if (maxAmplitude == 0)
             {
                 maxAmplitude = 1f;
             }
 
-            // Wellenform generieren
             int samples = this.Data.Length;
-            float samplesPerPixel = samples / (float) width;
+            float samplesPerPixel = samples / (float)width;
+            byte[] waveformPixels = new byte[checked(width * height * 4)];
+
+            void SetPixel(int x, int y)
+            {
+                int pixelOffset = (y * width + x) * 4;
+                waveformPixels[pixelOffset] = 0;
+                waveformPixels[pixelOffset + 1] = 123;
+                waveformPixels[pixelOffset + 2] = 255;
+                waveformPixels[pixelOffset + 3] = 255;
+            }
 
             for (int x = 0; x < width; x++)
             {
-                // Mittelwert der Samples für diesen Pixelbereich berechnen
-                int startSample = (int) (x * samplesPerPixel);
-                int endSample = (int) ((x + 1) * samplesPerPixel);
-                endSample = Math.Min(endSample, samples);
-
+                int startSample = (int)(x * samplesPerPixel);
+                int endSample = Math.Min((int)((x + 1) * samplesPerPixel), samples);
                 if (endSample <= startSample)
                 {
                     continue;
@@ -682,43 +677,19 @@ namespace AsynCUDA13.Media
                 {
                     sum += Math.Abs(this.Data[i]);
                 }
+
                 float avgAmplitude = sum / (endSample - startSample);
+                int y = Math.Clamp((int)(height / 2.0f - avgAmplitude * height / 2.0f / maxAmplitude), 0, height - 1);
+                SetPixel(x, y);
 
-                // Y-Position basierend auf Amplitude berechnen
-                int y = (int) (height / 2.0f - (avgAmplitude * height / 2.0f / maxAmplitude));
-                y = Math.Max(0, Math.Min(height - 1, y));
-
-                // Linie zeichnen (ein Pixel breit)
-                if (y >= 0 && y < height)
-                {
-                    waveformImage[x, y] = lineColor;
-                }
-
-                // Optional: zwei Linien für die Wellenform (positiv und negativ)
-                int yPositive = (int) (height / 2.0f + (avgAmplitude * height / 2.0f / maxAmplitude));
-                int yNegative = (int) (height / 2.0f - (avgAmplitude * height / 2.0f / maxAmplitude));
-
-                yPositive = Math.Max(0, Math.Min(height - 1, yPositive));
-                yNegative = Math.Max(0, Math.Min(height - 1, yNegative));
-
-                if (yPositive >= 0 && yPositive < height)
-                {
-                    waveformImage[x, yPositive] = lineColor;
-                }
-                if (yNegative >= 0 && yNegative < height)
-                {
-                    waveformImage[x, yNegative] = lineColor;
-                }
+                int yPositive = Math.Clamp((int)(height / 2.0f + avgAmplitude * height / 2.0f / maxAmplitude), 0, height - 1);
+                int yNegative = Math.Clamp((int)(height / 2.0f - avgAmplitude * height / 2.0f / maxAmplitude), 0, height - 1);
+                SetPixel(x, yPositive);
+                SetPixel(x, yNegative);
             }
 
-            // Ergebnis-ImageObj erstellen
-            var imageObj = new ImageObj(width, height)
-            {
-                Img = waveformImage,
-                Width = width,
-                Height = height
-            };
-
+            ImageObj imageObj = new(waveformPixels, width, height);
+            imageObj.Name = "image_" + imageObj.Id.ToString();
             return imageObj;
         }
     }

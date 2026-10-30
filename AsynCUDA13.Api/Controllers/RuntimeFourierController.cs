@@ -108,7 +108,7 @@ namespace AsynCUDA13.Api.Controllers
                     {
                         payload = outputMem.Count <= 1 ? await DataSerializer.SerializeAsync(await this.backend.Register.PullDataAsync<double>(outputMem.IndexPointer) ?? []) : await DataSerializer.SerializeAsync(await this.backend.Register.PullChunksAsync<double>(outputMem.IndexPointer) ?? []);
                     }
-                    else if (outputMem.ElementType == typeof(float2))
+                    else if (IsCudaFloat2(outputMem.ElementType))
                     {
                         payload = outputMem.Count <= 1 ? await DataSerializer.SerializeAsync(await this.backend.Register.PullDataAsync<float2>(outputMem.IndexPointer) ?? []) : await DataSerializer.SerializeAsync(await this.backend.Register.PullChunksAsync<float2>(outputMem.IndexPointer) ?? []);
                     }
@@ -207,7 +207,7 @@ namespace AsynCUDA13.Api.Controllers
                     return this.StatusCode(500, pd);
                 }
 
-                var resultMemPtr = (audioMem.ElementType == typeof(float2) || audioMem.ElementType == typeof(Vector2)) ? await this.backend.Fourier.PerformIfftAsync(audioMem.IndexPointer, keepDataOrBuffer) : await this.backend.Fourier.PerformFftAsync(audioMem.IndexPointer, keepDataOrBuffer);
+                var resultMemPtr = (IsCudaFloat2(audioMem.ElementType) || audioMem.ElementType == typeof(Vector2)) ? await this.backend.Fourier.PerformIfftAsync(audioMem.IndexPointer, keepDataOrBuffer) : await this.backend.Fourier.PerformFftAsync(audioMem.IndexPointer, keepDataOrBuffer);
                 var resultMem = this.backend[resultMemPtr];
                 if (resultMem == null)
                 {
@@ -233,7 +233,7 @@ namespace AsynCUDA13.Api.Controllers
                     {
                         payload = resultMem.Count <= 1 ? await DataSerializer.SerializeAsync(await this.backend.Register.PullDataAsync<double>(resultMem.IndexPointer, keepDataOrBuffer) ?? []) : await DataSerializer.SerializeAsync(await this.backend.Register.PullChunksAsync<double>(resultMem.IndexPointer, keepDataOrBuffer) ?? []);
                     }
-                    else if (resultMem.ElementType == typeof(float2))
+                    else if (IsCudaFloat2(resultMem.ElementType))
                     {
                         payload = resultMem.Count <= 1 ? await DataSerializer.SerializeAsync(await this.backend.Register.PullDataAsync<float2>(resultMem.IndexPointer, keepDataOrBuffer) ?? []) : await DataSerializer.SerializeAsync(await this.backend.Register.PullChunksAsync<float2>(resultMem.IndexPointer, keepDataOrBuffer) ?? []);
                     }
@@ -267,7 +267,12 @@ namespace AsynCUDA13.Api.Controllers
                 return this.StatusCode(500, pd);
             }
         }
-
+ 
+        private static bool IsCudaFloat2(Type type)
+        {
+            return type == typeof(float2) ||
+                string.Equals(type.FullName, typeof(float2).FullName, StringComparison.Ordinal);
+        }
 
     }
 }

@@ -40,8 +40,9 @@ namespace AsynCUDA13.Api
                 cudaAvailable = CudaAvailabilityTester.IsCudaAvailable();
                 if (cudaAvailable.Value)
                 {
-                    builder.Services.AddSingleton<IRuntimeService, CudaService>();
-                    apiName = "AsynCUDA13.API";
+                    builder.Services.AddSingleton<IRuntimeService>(serviceProvider =>
+                        CudaRuntimeSelector.Create(serviceProvider.GetRequiredService<IRollingFileMemoryLogger>()));
+                    apiName = "AsynCUDA.API";
                 }
             }
             else if (switchIfUnavailable || string.Equals(backend, "OpenCL", StringComparison.OrdinalIgnoreCase))

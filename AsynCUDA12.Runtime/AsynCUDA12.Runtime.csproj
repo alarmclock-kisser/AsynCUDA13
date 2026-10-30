@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+	<TargetFramework>net10.0</TargetFramework>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	<AssemblyName>AsynCUDA12.Runtime</AssemblyName>
+	<RootNamespace>AsynCUDA13.Runtime</RootNamespace>
+	<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="ManagedCuda-12" Version="12.8.60" />
+	<PackageReference Include="ManagedCuda-CUFFT" Version="12.8.60" />
+	<PackageReference Include="ManagedCuda-NVRTC" Version="12.8.60" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<ProjectReference Include="..\AsynCUDA13.Shared\AsynCUDA13.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<Compile Include="..\AsynCUDA13.Runtime\CudaCompiler.cs" Link="CudaCompiler.cs" />
+	<Compile Include="..\AsynCUDA13.Runtime\CudaFourier.cs" Link="CudaFourier.cs" />
+	<Compile Include="..\AsynCUDA13.Runtime\CudaLauncher.cs" Link="CudaLauncher.cs" />
+	<Compile Include="..\AsynCUDA13.Runtime\CudaMem.cs" Link="CudaMem.cs" />
+	<Compile Include="..\AsynCUDA13.Runtime\CudaRegister.cs" Link="CudaRegister.cs" />
+	<Compile Include="..\AsynCUDA13.Runtime\CudaService.cs" Link="CudaService.cs" />
+	<Compile Include="..\AsynCUDA13.Runtime\ICudaService.cs" Link="ICudaService.cs" />
+	<Compile Include="..\AsynCUDA13.Runtime\CudaRuntimeCompatibility.cs" Link="CudaRuntimeCompatibility.cs" />
+	<None Include="..\AsynCUDA13.Runtime\Kernels\**\*" Link="Kernels\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

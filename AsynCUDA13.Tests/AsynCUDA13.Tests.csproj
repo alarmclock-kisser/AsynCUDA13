@@ -1,17 +1,17 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Jint" Version="4.2.2" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
-    <PackageReference Include="MSTest" Version="4.3.2" />
-    <PackageReference Include="Moq" Version="4.20.72" />
+    <PackageReference Include="Jint" Version="4.17.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.13" />
+    <PackageReference Include="MSTest" Version="4.5.1" />
+    <PackageReference Include="Moq" Version="4.21.0" />
     <PackageReference Include="Shouldly" Version="4.3.0" />
   </ItemGroup>
 
@@ -38,5 +38,14 @@
     <None Include="..\AsynCUDA13.WebApp\wwwroot\cad-editor.js" Link="WebApp\cad-editor.js" CopyToOutputDirectory="PreserveNewest" />
     <None Update="WebApp\CadEditorTestHost.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Target Name="CopyCuda12RuntimeForTests" AfterTargets="Build">
+    <ItemGroup>
+      <Cuda12RuntimeFiles Include="..\AsynCUDA12.Runtime\bin\$(Configuration)\net10.0\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(Cuda12RuntimeFiles)"
+          DestinationFiles="@(Cuda12RuntimeFiles->'$(OutDir)Cuda12Runtime\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

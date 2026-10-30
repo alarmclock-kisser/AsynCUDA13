@@ -1,21 +1,21 @@
-﻿using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Bmp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using AsynCUDA13.Shared.Interfaces;
 
 namespace AsynCUDA13.Media
 {
     public class ImageObj : IDisposable, IMediaObj
     {
+        private static readonly PixelFormat ImagePixelFormat = PixelFormat.Format32bppArgb;
+
         public Guid Id { get; } = Guid.NewGuid();
         public DateTime CreatedAt { get; } = DateTime.UtcNow;
 
         public string FilePath { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
 
-        public Image<Rgba32>? Img { get; set; } = null;
+        public Bitmap? Img { get; set; }
         public int Width { get; set; } = 0;
         public int Height { get; set; } = 0;
         public int Channels { get; set; } = 4;
@@ -39,7 +39,6 @@ namespace AsynCUDA13.Media
 
         private readonly object lockObj = new();
 
-
         public ImageObj(string filePath)
         {
             this.FilePath = filePath;
@@ -47,14 +46,8 @@ namespace AsynCUDA13.Media
 
             try
             {
-                this.Img = SixLabors.ImageSharp.Image.Load(filePath).CloneAs<Rgba32>();
-
-                this.Img = this.Img?.CloneAs<Rgba32>();
-
-                this.Width = this.Img?.Width ?? 0;
-                this.Height = this.Img?.Height ?? 0;
-                this.Channels = 4;
-                this.Bitdepth = this.Img?.PixelType.BitsPerPixel ?? 0;
+                using Bitmap loadedImage = new(filePath);
+                this.SetLoadedImage(loadedImage);
             }
             catch (Exception ex)
             {
@@ -63,21 +56,36 @@ namespace AsynCUDA13.Media
             }
         }
 
+        public ImageObj(Stream imageStream, string name = "UnbenanntesBild")
+        {
+            this.Name = name;
+            this.FilePath = string.Empty;
+
+            try
+            {
+                using Bitmap loadedImage = new(imageStream);
+                this.SetLoadedImage(loadedImage);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading image stream '{name}': {ex.Message}");
+                this.Img = null;
+            }
+        }
+
         public ImageObj(int width, int height, string hexColor = "#00000000")
         {
             this.Name = "image_" + this.Id.ToString();
-
             this.Width = width;
             this.Height = height;
             this.Channels = 4;
             this.Bitdepth = 32;
-
             this.FilePath = string.Empty;
             this.ScalingFactor = 1.0f;
+
             try
             {
-                var color = SixLabors.ImageSharp.Color.ParseHex(hexColor);
-                this.Img = new Image<Rgba32>(this.Width, this.Height, color);
+                this.Img = CreateBitmap(width, height, ImageCollection.GetDrawingColor(hexColor));
             }
             catch (Exception ex)
             {
@@ -94,12 +102,11 @@ namespace AsynCUDA13.Media
 
             try
             {
-                this.Img = SixLabors.ImageSharp.Image.LoadPixelData<Rgba32>(rawPixelData.ToArray(), width, height);
-
+                this.Img = CreateBitmapFromRgba(rawPixelData.ToArray(), width, height);
                 this.Width = this.Img.Width;
                 this.Height = this.Img.Height;
                 this.Channels = 4;
-                this.Bitdepth = this.Img.PixelType.BitsPerPixel;
+                this.Bitdepth = 32;
             }
             catch (Exception ex)
             {
@@ -110,25 +117,25 @@ namespace AsynCUDA13.Media
 
         public async Task<string> AsBase64ImageAsync(string format = "bmp", bool keepImage = true)
         {
-            if (this.Img == null)
+            Bitmap? imageClone;
+            lock (this.lockObj)
+            {
+                imageClone = this.Img is null ? null : CloneAsArgb(this.Img);
+            }
+
+            if (imageClone is null)
             {
                 return string.Empty;
             }
 
             try
             {
-                using var imgClone = this.Img.CloneAs<Rgba32>();
-                using var ms = new MemoryStream();
-                IImageEncoder encoder = format.ToLower() switch
+                using (imageClone)
+                using (var ms = new MemoryStream())
                 {
-                    "png" => new SixLabors.ImageSharp.Formats.Png.PngEncoder(),
-                    "jpeg" or "jpg" => new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder(),
-                    "gif" => new SixLabors.ImageSharp.Formats.Gif.GifEncoder(),
-                    _ => new BmpEncoder()
-                };
-
-                await imgClone.SaveAsync(ms, encoder);
-                return Convert.ToBase64String(ms.ToArray());
+                    await Task.Run(() => imageClone.Save(ms, GetImageFormat(format)));
+                    return Convert.ToBase64String(ms.ToArray());
+                }
             }
             catch (Exception ex)
             {
@@ -139,66 +146,48 @@ namespace AsynCUDA13.Media
             {
                 if (!keepImage)
                 {
-                    this.Img.Dispose();
-                    this.Img = null;
+                    this.ReleaseImage();
                 }
             }
         }
 
         public async Task<IEnumerable<Byte>> GetBytesAsync(bool keepImage = false)
         {
-            if (this.Img == null)
+            Bitmap? imageClone;
+            lock (this.lockObj)
+            {
+                imageClone = this.Img is null ? null : CloneAsArgb(this.Img);
+            }
+
+            if (imageClone is null)
             {
                 return [];
             }
 
-            Image<Rgba32> imgClone;
-
-            lock (this.lockObj)
+            using (imageClone)
             {
-                imgClone = this.Img.CloneAs<Rgba32>();
+                byte[] bytes = await Task.Run(() => CopyRgbaPixels(imageClone));
+                if (!keepImage)
+                {
+                    this.ReleaseImage();
+                }
+
+                return bytes;
             }
-
-            int bytesPerPixel = this.Img.PixelType.BitsPerPixel / 8;
-            long totalBytes = this.Width * this.Height * bytesPerPixel;
-
-            Byte[] bytes = new Byte[totalBytes];
-
-            await Task.Run(() =>
-            {
-                imgClone.CopyPixelDataTo(bytes);
-            });
-
-            if (!keepImage)
-            {
-                this.Img.Dispose();
-                this.Img = null;
-            }
-
-            return bytes.AsEnumerable();
         }
 
-        public async Task<Image<Rgba32>?> SetImageAsync(IEnumerable<Byte> bytes, bool keepPointer = false)
+        public async Task<Bitmap?> SetImageAsync(IEnumerable<Byte> bytes, bool keepPointer = false)
         {
-            if (this.Img != null)
-            {
-                this.Img.Dispose();
-                this.Img = null;
-            }
-
-            Image<Rgba32>? img = null;
+            this.ReleaseImage();
 
             try
             {
-                img = await Task.Run(() =>
-                {
-                    return SixLabors.ImageSharp.Image.LoadPixelData<Rgba32>(bytes.ToArray(), this.Width, this.Height);
-                });
+                byte[] pixelData = bytes.ToArray();
+                Bitmap image = await Task.Run(() => CreateBitmapFromRgba(pixelData, this.Width, this.Height));
 
-                // Lock
                 lock (this.lockObj)
                 {
-                    this.Img = img;
+                    this.Img = image;
                 }
             }
             catch (Exception ex)
@@ -217,7 +206,7 @@ namespace AsynCUDA13.Media
                 await Task.Yield();
             }
 
-            return img;
+            return this.Img;
         }
 
         public ImageObj Clone()
@@ -233,13 +222,16 @@ namespace AsynCUDA13.Media
                 ScalingFactor = this.ScalingFactor,
                 ElapsedProcessingTime = this.ElapsedProcessingTime
             };
-            if (this.Img != null)
+
+            lock (this.lockObj)
             {
-                lock (this.lockObj)
+                if (this.Img is not null)
                 {
-                    clone.Img = this.Img.CloneAs<Rgba32>();
+                    clone.Img?.Dispose();
+                    clone.Img = CloneAsArgb(this.Img);
                 }
             }
+
             return clone;
         }
 
@@ -250,43 +242,25 @@ namespace AsynCUDA13.Media
 
         public void Dispose()
         {
-            if (this.Img != null)
-            {
-                this.Img.Dispose();
-                this.Img = null;
-            }
-
+            this.ReleaseImage();
             this.Pointer = nint.Zero;
-
             GC.SuppressFinalize(this);
         }
 
         public async Task<string> ExportAsync(string filePath = "", string format = "bmp")
         {
-            if (this.Img == null)
+            Bitmap? imageClone;
+            lock (this.lockObj)
+            {
+                imageClone = this.Img is null ? null : CloneAsArgb(this.Img);
+            }
+
+            if (imageClone is null)
             {
                 return string.Empty;
             }
 
-            // Fallback to Bmp
-            IImageEncoder encoder = format.ToLower() switch
-            {
-                "png" => new SixLabors.ImageSharp.Formats.Png.PngEncoder(),
-                "jpeg" or "jpg" => new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder(),
-                "gif" => new SixLabors.ImageSharp.Formats.Gif.GifEncoder(),
-                // Default to BMP if no valid format is provided + set format to bmp
-                _ => new BmpEncoder()
-            };
-
-            // Determine file extension based on format
-            string extension = format.ToLower() switch
-            {
-                "png" => "png",
-                "jpeg" or "jpg" => "jpg",
-                "gif" => "gif",
-                _ => "bmp"
-            };
-
+            string extension = GetImageExtension(format);
             if (string.IsNullOrEmpty(filePath))
             {
                 filePath = Path.Combine(Path.GetTempPath(), $"{this.Name}_{DateTime.Now:yyyyMMdd_HHmmss}.{extension}");
@@ -294,22 +268,16 @@ namespace AsynCUDA13.Media
 
             try
             {
-                // Clone img in a thread-safe manner
-                Image<Rgba32> clone = this.Img.CloneAs<Rgba32>();
-
-                // Use the clone in an async context
-                using (clone)
+                using (imageClone)
                 {
-                    // Create the directory if it doesn't exist
-                    var directory = Path.GetDirectoryName(filePath);
+                    string? directory = Path.GetDirectoryName(filePath);
                     if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
                     {
                         Directory.CreateDirectory(directory);
                     }
 
-                    // Save asynchronously with proper disposal
                     await using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true);
-                    await clone.SaveAsync(fileStream, encoder);
+                    await Task.Run(() => imageClone.Save(fileStream, GetImageFormat(format)));
                 }
 
                 return filePath;
@@ -321,17 +289,25 @@ namespace AsynCUDA13.Media
             }
         }
 
-        public async Task<Byte[]> GetImageAsFileFormatAsync(IImageEncoder? encoder = null)
+        public async Task<Byte[]> GetImageAsFileFormatAsync(ImageFormat? imageFormat = null)
         {
-            if (this.Img == null)
+            Bitmap? imageClone;
+            lock (this.lockObj)
+            {
+                imageClone = this.Img is null ? null : CloneAsArgb(this.Img);
+            }
+
+            if (imageClone is null)
             {
                 return [];
             }
 
-            encoder ??= new BmpEncoder();
-            using MemoryStream ms = new();
-            await this.Img.SaveAsync(ms, encoder);
-            return ms.ToArray();
+            using (imageClone)
+            using (MemoryStream ms = new())
+            {
+                await Task.Run(() => imageClone.Save(ms, imageFormat ?? ImageFormat.Bmp));
+                return ms.ToArray();
+            }
         }
 
         public override string ToString()
@@ -341,28 +317,29 @@ namespace AsynCUDA13.Media
 
         public async Task<Stream> GetImageStreamAsync(string format = "bmp")
         {
-            if (this.Img == null)
+            Bitmap? imageClone;
+            lock (this.lockObj)
+            {
+                imageClone = this.Img is null ? null : CloneAsArgb(this.Img);
+            }
+
+            if (imageClone is null)
             {
                 return Stream.Null;
             }
 
-            IImageEncoder encoder = format.ToLower() switch
+            using (imageClone)
             {
-                "png" => new SixLabors.ImageSharp.Formats.Png.PngEncoder(),
-                "jpeg" or "jpg" => new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder(),
-                "gif" => new SixLabors.ImageSharp.Formats.Gif.GifEncoder(),
-                _ => new BmpEncoder()
-            };
-
-            MemoryStream ms = new();
-            await this.Img.SaveAsync(ms, encoder);
-            ms.Position = 0;
-            return ms;
+                MemoryStream ms = new();
+                await Task.Run(() => imageClone.Save(ms, GetImageFormat(format)));
+                ms.Position = 0;
+                return ms;
+            }
         }
 
         public string GetPreview(int maxDimenions, string format = "jpg")
         {
-            format = format.ToLower() switch
+            format = format.ToLowerInvariant() switch
             {
                 "jpg" or "jpeg" => "jpg",
                 "png" => "png",
@@ -370,36 +347,186 @@ namespace AsynCUDA13.Media
                 _ => "png"
             };
 
-            if (this.Img == null)
+            Bitmap? imageClone;
+            lock (this.lockObj)
             {
+                imageClone = this.Img is null ? null : CloneAsArgb(this.Img);
+            }
+
+            if (imageClone is null || maxDimenions <= 0)
+            {
+                imageClone?.Dispose();
                 return string.Empty;
             }
 
-            int newWidth, newHeight;
+            using (imageClone)
+            {
+                int newWidth;
+                int newHeight;
+                if (this.Width > this.Height)
+                {
+                    newWidth = maxDimenions;
+                    newHeight = Math.Max(1, (int)(this.Height * ((float)maxDimenions / this.Width)));
+                }
+                else
+                {
+                    newHeight = maxDimenions;
+                    newWidth = Math.Max(1, (int)(this.Width * ((float)maxDimenions / this.Height)));
+                }
 
-            if (this.Width > this.Height)
-            {
-                newWidth = maxDimenions;
-                newHeight = (int) (this.Height * ((float) maxDimenions / this.Width));
+                using Bitmap previewImage = new(newWidth, newHeight, ImagePixelFormat);
+                using Graphics graphics = Graphics.FromImage(previewImage);
+                graphics.DrawImage(imageClone, new Rectangle(0, 0, newWidth, newHeight));
+
+                using MemoryStream ms = new();
+                previewImage.Save(ms, GetImageFormat(format));
+                return Convert.ToBase64String(ms.ToArray());
             }
-            else
+        }
+
+        private void SetLoadedImage(Bitmap image)
+        {
+            Bitmap normalizedImage = CloneAsArgb(image);
+            this.Img = normalizedImage;
+            this.Width = normalizedImage.Width;
+            this.Height = normalizedImage.Height;
+            this.Channels = 4;
+            this.Bitdepth = 32;
+        }
+
+        private void ReleaseImage()
+        {
+            Bitmap? image;
+            lock (this.lockObj)
             {
-                newHeight = maxDimenions;
-                newWidth = (int) (this.Width * ((float) maxDimenions / this.Height));
+                image = this.Img;
+                this.Img = null;
             }
 
-            var previewImage = this.Img.Clone();
-            previewImage.Mutate(x => x.Resize(newWidth, newHeight));
-            using var ms = new MemoryStream();
-            IImageEncoder encoder = format switch
+            image?.Dispose();
+        }
+
+        private static Bitmap CreateBitmap(int width, int height, Color color)
+        {
+            int rowLength = checked(width * 4);
+            byte[] rgba = new byte[checked(rowLength * height)];
+            for (int offset = 0; offset < rgba.Length; offset += 4)
             {
-                "jpg" => new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder(),
-                "png" => new SixLabors.ImageSharp.Formats.Png.PngEncoder(),
-                "bmp" => new SixLabors.ImageSharp.Formats.Bmp.BmpEncoder(),
-                _ => new SixLabors.ImageSharp.Formats.Png.PngEncoder()
+                rgba[offset] = color.R;
+                rgba[offset + 1] = color.G;
+                rgba[offset + 2] = color.B;
+                rgba[offset + 3] = color.A;
+            }
+
+            return CreateBitmapFromRgba(rgba, width, height);
+        }
+
+        private static Bitmap CloneAsArgb(Bitmap image)
+        {
+            Rectangle bounds = new(0, 0, image.Width, image.Height);
+            return image.PixelFormat == ImagePixelFormat
+                ? (Bitmap)image.Clone()
+                : image.Clone(bounds, ImagePixelFormat);
+        }
+
+        private static Bitmap CreateBitmapFromRgba(byte[] rgba, int width, int height)
+        {
+            int rowLength = checked(width * 4);
+            int expectedLength = checked(rowLength * height);
+            if (width <= 0 || height <= 0 || rgba.Length != expectedLength)
+            {
+                throw new ArgumentException("Pixel data length must match the image dimensions.", nameof(rgba));
+            }
+
+            Bitmap image = new(width, height, ImagePixelFormat);
+            BitmapData? bitmapData = null;
+            try
+            {
+                bitmapData = image.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, ImagePixelFormat);
+                try
+                {
+                    byte[] bgraRow = new byte[rowLength];
+                    for (int y = 0; y < height; y++)
+                    {
+                        int sourceRowOffset = y * rowLength;
+                        for (int x = 0; x < width; x++)
+                        {
+                            int pixelOffset = x * 4;
+                            bgraRow[pixelOffset] = rgba[sourceRowOffset + pixelOffset + 2];
+                            bgraRow[pixelOffset + 1] = rgba[sourceRowOffset + pixelOffset + 1];
+                            bgraRow[pixelOffset + 2] = rgba[sourceRowOffset + pixelOffset];
+                            bgraRow[pixelOffset + 3] = rgba[sourceRowOffset + pixelOffset + 3];
+                        }
+
+                        Marshal.Copy(bgraRow, 0, IntPtr.Add(bitmapData.Scan0, y * bitmapData.Stride), rowLength);
+                    }
+                }
+                finally
+                {
+                    image.UnlockBits(bitmapData);
+                }
+
+                return image;
+            }
+            catch
+            {
+                image.Dispose();
+                throw;
+            }
+        }
+
+        private static byte[] CopyRgbaPixels(Bitmap image)
+        {
+            int rowLength = checked(image.Width * 4);
+            byte[] rgba = new byte[checked(rowLength * image.Height)];
+            BitmapData bitmapData = image.LockBits(new Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, ImagePixelFormat);
+            try
+            {
+                byte[] bgraRow = new byte[rowLength];
+                for (int y = 0; y < image.Height; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(bitmapData.Scan0, y * bitmapData.Stride), bgraRow, 0, rowLength);
+                    int destinationRowOffset = y * rowLength;
+                    for (int x = 0; x < image.Width; x++)
+                    {
+                        int pixelOffset = x * 4;
+                        rgba[destinationRowOffset + pixelOffset] = bgraRow[pixelOffset + 2];
+                        rgba[destinationRowOffset + pixelOffset + 1] = bgraRow[pixelOffset + 1];
+                        rgba[destinationRowOffset + pixelOffset + 2] = bgraRow[pixelOffset];
+                        rgba[destinationRowOffset + pixelOffset + 3] = bgraRow[pixelOffset + 3];
+                    }
+                }
+            }
+            finally
+            {
+                image.UnlockBits(bitmapData);
+            }
+
+            return rgba;
+        }
+
+        private static ImageFormat GetImageFormat(string format)
+        {
+            return format.ToLowerInvariant() switch
+            {
+                "png" => ImageFormat.Png,
+                "jpeg" or "jpg" => ImageFormat.Jpeg,
+                "gif" => ImageFormat.Gif,
+                "tiff" or "tif" => ImageFormat.Tiff,
+                _ => ImageFormat.Bmp
             };
-            previewImage.Save(ms, encoder);
-            return Convert.ToBase64String(ms.ToArray());
+        }
+
+        private static string GetImageExtension(string format)
+        {
+            return format.ToLowerInvariant() switch
+            {
+                "png" => "png",
+                "jpeg" or "jpg" => "jpg",
+                "gif" => "gif",
+                "tiff" or "tif" => "tiff",
+                _ => "bmp"
+            };
         }
     }
 }

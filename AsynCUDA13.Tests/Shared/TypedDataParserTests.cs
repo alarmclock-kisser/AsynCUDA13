@@ -7,6 +7,18 @@ namespace AsynCUDA13.Tests.Shared;
 public sealed class TypedDataParserTests : TestBase
 {
     [TestMethod]
+    [DataRow("extern \"C\" __global__ void AddConstant(float* data, int length) {}", "AddConstant")]
+    [DataRow("__device__ void cad_consider_triangle() {} extern \"C\" __global__ void cad_render_scene(float* output) {}", "cad_render_scene")]
+    public void ExtractKernelName_ReturnsGlobalEntryPoint(string source, string expectedName)
+    {
+        // Arrange & Act
+        string? kernelName = DataParser.ExtractKernelName(source);
+
+        // Assert
+        kernelName.ShouldBe(expectedName);
+    }
+
+    [TestMethod]
     [DataRow("Single")]
     [DataRow("System.Single")]
     [DataRow("System.Single, System.Private.CoreLib")]

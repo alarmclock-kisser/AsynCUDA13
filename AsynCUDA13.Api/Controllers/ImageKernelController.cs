@@ -5,7 +5,7 @@ using AsynCUDA13.Shared;
 using AsynCUDA13.Shared.Interfaces;
 using AsynCUDA13.Shared.MediaDtos;
 using Microsoft.AspNetCore.Mvc;
-using SixLabors.ImageSharp.Formats.Png;
+using System.Drawing.Imaging;
 
 namespace AsynCUDA13.Api.Controllers
 {
@@ -241,7 +241,7 @@ namespace AsynCUDA13.Api.Controllers
                 }
 
                 // Convert the image to PNG format and return it as a file result
-                var imageBytes = await imageObj.GetImageAsFileFormatAsync(new PngEncoder());
+                var imageBytes = await imageObj.GetImageAsFileFormatAsync(ImageFormat.Png);
                 return this.File(imageBytes, "image/png");
             }
             catch (Exception ex)
