@@ -23,6 +23,9 @@ namespace AsynCUDA13.WebApp
         {
             var builder = WebApplication.CreateBuilder(args);
 
+            // Configure the CAD render defaults from the "Cad" appsettings section.
+            builder.Services.Configure<CadRenderOptions>(builder.Configuration.GetSection("Cad"));
+
             // Configure the DI-based rolling file memory logger from the "LoggerSettings" appsettings section.
             builder.Services.Configure<RollingFileMemoryLoggerOptions>(builder.Configuration.GetSection("LoggerSettings"));
             builder.Services.AddSingleton<IRollingFileMemoryLogger, RollingFileMemoryLogger>(sp =>

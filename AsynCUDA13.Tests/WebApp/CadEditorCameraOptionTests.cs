@@ -73,7 +73,7 @@ public sealed class CadEditorCameraOptionTests
         editor.Orbit(-300);
 
         // Act
-        editor.Execute("cadEditor.resetView(); test.flushRender();");
+        editor.Execute("cadEditor.resetView(); test.completeCycle();");
 
         // Assert
         editor.SavedCamera.GetProperty("allowBelowGround").GetBoolean().ShouldBe(allowed);

@@ -32,6 +32,7 @@
             <div class="cad-render-time" role="status" aria-live="polite">
                 <span>@L["CadLastRenderTime"]</span>
                 <strong>@VM.LastRenderDurationText</strong>
+                <span id="cad-render-mode">@L["CadRenderMode"]: @VM.RenderModeText</span>
             </div>
         </section>
 
@@ -89,6 +90,13 @@
                     <label class="form-check-label" for="cad-allow-below-ground">@L["CadAllowCameraBelowGround"]</label>
                 </div>
                 <p id="cad-allow-below-ground-hint" class="cad-hint">@L["CadAllowCameraBelowGroundHint"]</p>
+                <div class="form-check mt-3">
+                    <input id="cad-realtime-rendering" class="form-check-input" type="checkbox"
+                           checked="@VM.RealtimeRendering" @onchange="VM.OnRealtimeRenderingChangedAsync"
+                           aria-describedby="cad-realtime-rendering-hint" />
+                    <label class="form-check-label" for="cad-realtime-rendering">@L["CadRealtimeRendering"]</label>
+                </div>
+                <p id="cad-realtime-rendering-hint" class="cad-hint">@L["CadRealtimeRenderingHint"]</p>
                 <input id="cad-import-file" type="file" accept="application/json,.json" hidden />
                 <p class="cad-hint">@L["CadBackendHint"]</p>
             </section>

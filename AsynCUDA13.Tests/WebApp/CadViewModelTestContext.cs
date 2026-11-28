@@ -20,11 +20,16 @@ internal sealed class CadViewModelTestContext : IAsyncDisposable
     internal CadViewModel ViewModel => this.Services.GetRequiredService<CadViewModel>();
     internal LanguageService Language => this.Services.GetRequiredService<LanguageService>();
 
-    internal CadViewModelTestContext()
+    internal CadViewModelTestContext(bool realtimeRendering = false, int settledDebounceMilliseconds = 70)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddLocalization();
+        services.Configure<CadRenderOptions>(options =>
+        {
+            options.RealtimeRendering = realtimeRendering;
+            options.SettledDebounceMilliseconds = settledDebounceMilliseconds;
+        });
         services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
         services.AddSingleton<LanguageService>();
         services.AddSingleton(this.JavaScript.Object);

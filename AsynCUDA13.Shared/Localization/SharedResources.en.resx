@@ -95,7 +95,7 @@
   <data name="CadBackendPrefix" xml:space="preserve"><value>Backend:</value></data>
   <data name="CadBackendNotConnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="CadPanelLabel" xml:space="preserve"><value>3D workspace</value></data>
-  <data name="CadStatusNavigation" xml:space="preserve"><value>Left mouse: orbit · Shift+drag or middle mouse: pan · wheel: zoom</value></data>
+  <data name="CadStatusNavigation" xml:space="preserve"><value>Left mouse: orbit · Right mouse: pan · Shift+right: drag horizontally to fly forward/back, vertically up/down · wheel: zoom</value></data>
   <data name="CadLocalSaved" xml:space="preserve"><value>Saved locally</value></data>
   <data name="CadSaveFailed" xml:space="preserve"><value>Save failed</value></data>
   <data name="CadSaveError" xml:space="preserve"><value>Local save failed:</value></data>
@@ -143,6 +143,13 @@
   <data name="CadBackendRendered" xml:space="preserve"><value>Rendered with {0} ({1} × {2} pixels).</value></data>
   <data name="CadLastRenderTime" xml:space="preserve"><value>Last render duration</value></data>
   <data name="CadRenderDurationMilliseconds" xml:space="preserve"><value>{0:F1} ms</value></data>
+  <data name="CadRenderMode" xml:space="preserve"><value>Render mode</value></data>
+  <data name="CadRenderModeSettled" xml:space="preserve"><value>On movement end</value></data>
+  <data name="CadRenderModeRealtime" xml:space="preserve"><value>Realtime</value></data>
+  <data name="CadRealtimeRendering" xml:space="preserve"><value>Realtime rendering while moving</value></data>
+  <data name="CadRealtimeRenderingHint" xml:space="preserve"><value>Off: one image as soon as camera movement ends. On: asynchronous rendering during movement at the maximum achievable frame rate. Default from appsettings.json, overridable locally.</value></data>
+  <data name="CadRealtimeRenderingOn" xml:space="preserve"><value>Realtime rendering enabled.</value></data>
+  <data name="CadRealtimeRenderingOff" xml:space="preserve"><value>Image on camera movement end.</value></data>
   <data name="CadRenderNotAvailable" xml:space="preserve"><value>No render completed yet</value></data>
   <data name="CadBackendConnectionUnavailable" xml:space="preserve"><value>Backend connection unavailable; the browser editor is still usable. {0}</value></data>
   <data name="CadOperationFailed" xml:space="preserve"><value>Backend operation failed: {0}</value></data>

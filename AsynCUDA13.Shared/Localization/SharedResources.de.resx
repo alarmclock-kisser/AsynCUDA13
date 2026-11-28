@@ -95,7 +95,7 @@
   <data name="CadBackendPrefix" xml:space="preserve"><value>Backend:</value></data>
   <data name="CadBackendNotConnected" xml:space="preserve"><value>Nicht verbunden</value></data>
   <data name="CadPanelLabel" xml:space="preserve"><value>3D-Arbeitsfläche</value></data>
-  <data name="CadStatusNavigation" xml:space="preserve"><value>Linke Maustaste: Ansicht drehen · Shift+Ziehen oder mittlere Taste: verschieben · Mausrad: Zoom</value></data>
+  <data name="CadStatusNavigation" xml:space="preserve"><value>Linke Maustaste: drehen · Rechte Maustaste: im Raum verschieben · Shift+Rechts: horizontal vor/zurück, vertikal hoch/runter fliegen · Mausrad: Zoom</value></data>
   <data name="CadLocalSaved" xml:space="preserve"><value>Lokal gespeichert</value></data>
   <data name="CadSaveFailed" xml:space="preserve"><value>Speichern fehlgeschlagen</value></data>
   <data name="CadSaveError" xml:space="preserve"><value>Lokales Speichern fehlgeschlagen:</value></data>
@@ -143,6 +143,13 @@
   <data name="CadBackendRendered" xml:space="preserve"><value>Mit {0} gerendert ({1} × {2} Pixel).</value></data>
   <data name="CadLastRenderTime" xml:space="preserve"><value>Letzte Renderdauer</value></data>
   <data name="CadRenderDurationMilliseconds" xml:space="preserve"><value>{0:F1} ms</value></data>
+  <data name="CadRenderMode" xml:space="preserve"><value>Rendermodus</value></data>
+  <data name="CadRenderModeSettled" xml:space="preserve"><value>Am Ende der Bewegung</value></data>
+  <data name="CadRenderModeRealtime" xml:space="preserve"><value>Echtzeit</value></data>
+  <data name="CadRealtimeRendering" xml:space="preserve"><value>Echtzeit-Rendering bei Bewegung</value></data>
+  <data name="CadRealtimeRenderingHint" xml:space="preserve"><value>Ausgeschaltet: ein Bild, sobald die Kamerabewegung endet. Eingeschaltet: asynchrones Rendern während der Bewegung mit der maximal erreichbaren Bildrate. Standard aus appsettings.json, lokal überschreibbar.</value></data>
+  <data name="CadRealtimeRenderingOn" xml:space="preserve"><value>Echtzeit-Rendering aktiviert.</value></data>
+  <data name="CadRealtimeRenderingOff" xml:space="preserve"><value>Bild am Ende der Kamerabewegung.</value></data>
   <data name="CadRenderNotAvailable" xml:space="preserve"><value>Noch kein Rendern abgeschlossen</value></data>
   <data name="CadBackendConnectionUnavailable" xml:space="preserve"><value>Backend-Verbindung nicht verfügbar; der Browser-Editor bleibt nutzbar. {0}</value></data>
   <data name="CadOperationFailed" xml:space="preserve"><value>Backend-Vorgang fehlgeschlagen: {0}</value></data>

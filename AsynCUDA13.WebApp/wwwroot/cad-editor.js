@@ -1,5 +1,7 @@
 (() => {
     const storageKey = "asynCUDA13.cad.scene.v1";
+    const renderSettingsKey = "asynCUDA13.cad.render.v1";
+    const defaultRenderSettings = () => ({ realtimeRendering: false, settledDebounceMilliseconds: 70, realtimeDebounceMilliseconds: 0 });
     const defaultCamera = () => ({ target: [0, 0, 0], azimuth: 0.75, elevation: 0.62, distance: 12, allowBelowGround: false });
     let shapeNames = {};
     const state = {
@@ -27,8 +29,15 @@
         future: [],
         text: {},
         dotNetRef: null,
+        renderSettings: defaultRenderSettings(),
         renderTimer: null,
+        renderFrameHandle: null,
+        renderScheduled: false,
         renderRevision: 0,
+        activeRenderRevision: 0,
+        lastDisplayedRevision: 0,
+        renderInFlight: false,
+        renderPending: false,
         rendering: false
     };
 
@@ -54,6 +63,11 @@
     function setStatus(message) {
         const status = getEl("cad-tool-status");
         if (status) status.textContent = message;
+    }
+
+    function updateBackendButton() {
+        const backendButton = getEl("cad-backend-button");
+        if (backendButton) backendButton.disabled = state.rendering;
     }
 
     function makeId() {
@@ -274,37 +288,164 @@
         };
     }
 
+    function cancelScheduledRender() {
+        if (state.renderTimer !== null) {
+            clearTimeout(state.renderTimer);
+            state.renderTimer = null;
+        }
+        if (state.renderFrameHandle !== null) {
+            if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(state.renderFrameHandle);
+            state.renderFrameHandle = null;
+        }
+        state.renderScheduled = false;
+    }
+
+    function scheduleDispatch(delay) {
+        cancelScheduledRender();
+        state.renderScheduled = true;
+        const fire = () => {
+            state.renderScheduled = false;
+            dispatchRender();
+        };
+        if (delay > 0) {
+            state.renderTimer = setTimeout(() => {
+                state.renderTimer = null;
+                fire();
+            }, delay);
+        } else if (typeof requestAnimationFrame === "function") {
+            state.renderFrameHandle = requestAnimationFrame(() => {
+                state.renderFrameHandle = null;
+                fire();
+            });
+        } else {
+            state.renderTimer = setTimeout(() => {
+                state.renderTimer = null;
+                fire();
+            }, 0);
+        }
+    }
+
     function requestBackendRender(immediate = false) {
         if (!state.dotNetRef || !state.canvas) return;
-        const revision = ++state.renderRevision;
+        state.renderRevision++;
+        state.renderPending = true;
         state.rendering = true;
-        const backendButton = getEl("cad-backend-button");
-        if (backendButton) backendButton.disabled = true;
-        clearTimeout(state.renderTimer);
-        state.renderTimer = setTimeout(() => {
-            state.renderTimer = null;
-            const packet = createRenderPacket();
-            const sceneStream = DotNet.createJSStreamReference(new Blob([JSON.stringify(packet.sceneData)], { type: "application/json" }));
-            state.dotNetRef.invokeMethodAsync("QueueBackendRenderAsync", sceneStream, packet.primitiveCount, packet.camera, state.pixelWidth, state.pixelHeight, revision)
-                .catch(error => backendRenderFailed(revision, error.message));
-        }, immediate ? 0 : 70);
+        updateBackendButton();
+
+        if (immediate || !state.renderSettings.realtimeRendering) {
+            // Settled mode: restart the debounce on every camera/scene change, so the frame
+            // is produced when the movement has come to an end.
+            scheduleDispatch(immediate ? 0 : state.renderSettings.settledDebounceMilliseconds);
+            return;
+        }
+
+        // Realtime mode: only one backend render may be in flight. Additional movement is
+        // coalesced into the newest revision and dispatched as soon as the current one returns.
+        if (!state.renderInFlight && !state.renderScheduled) {
+            scheduleDispatch(state.renderSettings.realtimeDebounceMilliseconds);
+        }
+    }
+
+    function dispatchRender() {
+        if (!state.dotNetRef || !state.canvas) return;
+        if (state.renderInFlight) {
+            // A newer revision will be sent when the running frame completes.
+            state.renderPending = true;
+            return;
+        }
+        state.renderPending = false;
+        state.renderInFlight = true;
+        const revision = state.renderRevision;
+        state.activeRenderRevision = revision;
+        const packet = createRenderPacket();
+        const sceneStream = DotNet.createJSStreamReference(new Blob([JSON.stringify(packet.sceneData)], { type: "application/json" }));
+        state.dotNetRef.invokeMethodAsync("QueueBackendRenderAsync", sceneStream, packet.primitiveCount, packet.camera, state.pixelWidth, state.pixelHeight, revision)
+            .catch(error => backendRenderFailed(revision, error.message));
+    }
+
+    function completeRender(revision) {
+        if (revision !== state.activeRenderRevision) return;
+        state.renderInFlight = false;
+        state.rendering = false;
+        updateBackendButton();
+        if (state.renderPending && !state.renderScheduled) {
+            // In settled mode the debounce has already elapsed, so send the newest frame at once.
+            scheduleDispatch(state.renderSettings.realtimeRendering
+                ? state.renderSettings.realtimeDebounceMilliseconds
+                : 0);
+        }
     }
 
     async function displayBackendFrame(streamReference, width, height, revision, message) {
+        // The backend has answered: release the in-flight slot before decoding the image so
+        // the next frame can already be on its way while putImageData is running.
+        completeRender(revision);
         // The .NET caller owns and disposes its DotNetStreamReference after this promise completes.
         const bytes = new Uint8ClampedArray(await streamReference.arrayBuffer());
-        if (!state.canvas || revision !== state.renderRevision) return;
-        state.context.putImageData(new ImageData(bytes, width, height), 0, 0);
-        state.rendering = false;
-        setStatus(message);
+        // Settled mode shows only the frame that matches the final camera position.
+        // Realtime mode shows every newly completed frame, even if the camera has moved on:
+        // that is what produces visible frames while the user keeps dragging.
+        const shouldDraw = state.renderSettings.realtimeRendering
+            ? revision > state.lastDisplayedRevision
+            : revision === state.renderRevision;
+        if (state.canvas && shouldDraw) {
+            state.lastDisplayedRevision = revision;
+            state.context.putImageData(new ImageData(bytes, width, height), 0, 0);
+            setStatus(message);
+        }
         updateControls();
     }
 
     function backendRenderFailed(revision, message) {
-        if (revision !== state.renderRevision) return;
-        state.rendering = false;
-        setStatus(message);
+        completeRender(revision);
+        if (revision === state.renderRevision) setStatus(message);
         updateControls();
+    }
+
+    function applyRenderSettings(settings) {
+        const defaults = defaultRenderSettings();
+        const provided = settings && typeof settings === "object" ? settings : {};
+        const bounded = (value, fallback) => Number.isFinite(value) ? Math.max(0, Math.min(5000, value)) : fallback;
+        state.renderSettings = {
+            realtimeRendering: provided.realtimeRendering === true,
+            settledDebounceMilliseconds: bounded(provided.settledDebounceMilliseconds, defaults.settledDebounceMilliseconds),
+            realtimeDebounceMilliseconds: bounded(provided.realtimeDebounceMilliseconds, defaults.realtimeDebounceMilliseconds)
+        };
+        try {
+            const saved = localStorage.getItem(renderSettingsKey);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (typeof parsed.realtimeRendering === "boolean") state.renderSettings.realtimeRendering = parsed.realtimeRendering;
+            }
+        } catch (error) {
+            // Ignore broken local settings and keep the appsettings default.
+        }
+    }
+
+    function persistRenderSettings() {
+        try {
+            localStorage.setItem(renderSettingsKey, JSON.stringify({ realtimeRendering: state.renderSettings.realtimeRendering }));
+        } catch (error) {
+            // Local persistence is optional.
+        }
+    }
+
+    function setRealtimeRendering(enabled) {
+        const next = enabled === true;
+        if (state.renderSettings.realtimeRendering === next) return;
+        state.renderSettings.realtimeRendering = next;
+        persistRenderSettings();
+        if (state.renderScheduled) {
+            scheduleDispatch(next ? state.renderSettings.realtimeDebounceMilliseconds : state.renderSettings.settledDebounceMilliseconds);
+        } else if (next && !state.renderInFlight && state.renderPending) {
+            scheduleDispatch(state.renderSettings.realtimeDebounceMilliseconds);
+        }
+        setStatus(text(next ? "realtimeOn" : "realtimeOff"));
+    }
+
+    function notifyRenderOption() {
+        return state.dotNetRef?.invokeMethodAsync("OnRealtimeRenderingChanged", state.renderSettings.realtimeRendering)
+            .catch(error => setStatus(error.message));
     }
 
     function updateControls() {
@@ -330,8 +471,7 @@
         }
         const deleteButton = getEl("cad-delete-button");
         if (deleteButton) deleteButton.disabled = !selected;
-        const backendButton = getEl("cad-backend-button");
-        if (backendButton) backendButton.disabled = state.rendering;
+        updateBackendButton();
         if (state.list) {
             state.list.replaceChildren();
             for (const shape of [...state.scene].reverse()) {
@@ -479,22 +619,24 @@
     }
 
     function pointerDown(event) {
-        if (event.button !== 0 && event.button !== 1) return;
+        if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
         event.preventDefault();
         state.canvas.focus({ preventScroll: true });
         state.canvas.setPointerCapture(event.pointerId);
         const x = event.offsetX;
         const y = event.offsetY;
         state.lastPointerY = y;
-        if (state.tool === "prism" && !state.extrusion) {
+        // Sketching and object moving are primary-button actions only. Secondary buttons
+        // always navigate, even while a sketch or extrusion preview is active.
+        if (event.button === 0 && state.tool === "prism" && !state.extrusion) {
             state.pointer = { id: event.pointerId, x, y, lastX: x, lastY: y, mode: "sketch" };
             return;
         }
-        if (state.extrusion) {
+        if (event.button === 0 && state.extrusion) {
             state.pointer = { id: event.pointerId, x, y, lastX: x, lastY: y, mode: "extrusion" };
             return;
         }
-        if (state.moveMode && state.selectedId) {
+        if (event.button === 0 && state.moveMode && state.selectedId) {
             const ground = screenToGround(x, y);
             const shape = state.scene.find(item => item.id === state.selectedId);
             if (ground && shape) {
@@ -503,8 +645,10 @@
                 return;
             }
         }
-        const pan = event.button === 1 || event.shiftKey || event.button === 2;
-        state.pointer = { id: event.pointerId, x, y, lastX: x, lastY: y, mode: pan ? "pan" : "orbit" };
+        const rightDrag = event.button === 2;
+        const fly = rightDrag && event.shiftKey === true;
+        const pan = rightDrag || event.button === 1 || event.shiftKey;
+        state.pointer = { id: event.pointerId, x, y, lastX: x, lastY: y, mode: fly ? "fly" : pan ? "pan" : "orbit" };
     }
 
     function pointerMove(event) {
@@ -535,6 +679,12 @@
             const units = worldPerPixel();
             state.camera.target = vAdd(state.camera.target, vAdd(vScale(basis.right, -dx * units), vScale(basis.up, dy * units)));
             render();
+        } else if (pointer.mode === "fly") {
+            // Move the camera through the scene: horizontal = forward/back, vertical = up/down.
+            const basis = getCameraBasis();
+            const units = worldPerPixel();
+            state.camera.target = vAdd(state.camera.target, vAdd(vScale(basis.forward, dx * units), vScale(basis.up, -dy * units)));
+            render();
         } else if (pointer.mode === "move") {
             const ground = screenToGround(event.offsetX, event.offsetY);
             const shape = state.scene.find(item => item.id === state.selectedId);
@@ -564,7 +714,7 @@
             setStatus(text("moveFinished"));
         } else if (pointer.mode === "orbit") {
             if (moved < 4) selectAt(pointer.x, pointer.y); else persist();
-        } else if (pointer.mode === "pan") {
+        } else if (pointer.mode === "pan" || pointer.mode === "fly") {
             persist();
         }
     }
@@ -659,9 +809,10 @@
         persist();
     }
 
-    function initialize(canvasId, listId, importInputId, localizedText, dotNetRef) {
+    function initialize(canvasId, listId, importInputId, localizedText, dotNetRef, renderSettings) {
         dispose();
         state.text = localizedText;
+        applyRenderSettings(renderSettings);
         shapeNames = {
             cube: text("shapeCube"),
             sphere: text("shapeSphere"),
@@ -693,14 +844,18 @@
         state.camera = defaultCamera();
         loadPersisted();
         notifyCameraOption();
+        notifyRenderOption();
         resizeCanvas();
         render();
         setStatus(text("statusNavigation"));
     }
 
     function dispose() {
-        clearTimeout(state.renderTimer);
-        state.renderTimer = null;
+        cancelScheduledRender();
+        state.renderPending = false;
+        state.renderInFlight = false;
+        state.activeRenderRevision = 0;
+        state.lastDisplayedRevision = 0;
         state.abort?.abort();
         state.abort = null;
         state.resizeObserver?.disconnect();
@@ -726,6 +881,15 @@
         openImport,
         resetView,
         setAllowBelowGround,
+        setRealtimeRendering,
+        getRenderState: () => ({
+            realtimeRendering: state.renderSettings.realtimeRendering,
+            revision: state.renderRevision,
+            activeRevision: state.activeRenderRevision,
+            inFlight: state.renderInFlight,
+            pending: state.renderPending,
+            scheduled: state.renderScheduled
+        }),
         renderNow: () => requestBackendRender(true),
         displayBackendFrame,
         backendRenderFailed

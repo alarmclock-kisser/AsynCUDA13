@@ -6,7 +6,9 @@ using AsynCUDA13.Client;
 using AsynCUDA13.Shared.Api.Requests;
 using AsynCUDA13.Shared.Api.Responses;
 using AsynCUDA13.Shared.Localization;
+using AsynCUDA13.Shared.Options;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 
 namespace AsynCUDA13.WebApp.ViewModels
@@ -14,6 +16,7 @@ namespace AsynCUDA13.WebApp.ViewModels
     public sealed class CadViewModel : ViewModelBase<RuntimeExecuteRequest, RuntimeExecuteResponse>, IViewModelLifecycle
     {
         private readonly LanguageService _language;
+        private readonly CadRenderOptions _renderOptions;
         private bool _editorInitialized;
         private bool _disposed;
         private bool _backendReady;
@@ -25,14 +28,18 @@ namespace AsynCUDA13.WebApp.ViewModels
         private DotNetObjectReference<CadViewModel>? _editorReference;
         private readonly object _renderQueueLock = new();
 
-        public CadViewModel(ApiClient apiClient, IJSRuntime js, LanguageService language)
+        public CadViewModel(ApiClient apiClient, IJSRuntime js, LanguageService language, IOptions<CadRenderOptions> renderOptions)
             : base(apiClient, js)
         {
             this._language = language;
+            this._renderOptions = renderOptions.Value;
+            this.RealtimeRendering = this._renderOptions.RealtimeRendering;
         }
 
         public string SelectedShape { get; private set; } = "cube";
         public bool AllowCameraBelowGround { get; private set; }
+        public bool RealtimeRendering { get; private set; }
+        public string RenderModeText => this._language[this.RealtimeRendering ? "CadRenderModeRealtime" : "CadRenderModeSettled"];
         public string BackendLabel => string.IsNullOrWhiteSpace(this.Api.BackendType) ? this._language["CadBackendNotConnected"] : this.Api.BackendType;
         public string AddButtonText => this.SelectedShape switch
         {
@@ -69,7 +76,13 @@ namespace AsynCUDA13.WebApp.ViewModels
 
             this._editorInitialized = true;
             this._editorReference = DotNetObjectReference.Create(this);
-            await this.Js.InvokeVoidAsync("cadEditor.initialize", "cad-canvas", "cad-object-list", "cad-import-file", this.GetEditorTexts(), this._editorReference);
+            var renderSettings = new
+            {
+                realtimeRendering = this.RealtimeRendering,
+                settledDebounceMilliseconds = this._renderOptions.SettledDebounceMilliseconds,
+                realtimeDebounceMilliseconds = this._renderOptions.RealtimeDebounceMilliseconds
+            };
+            await this.Js.InvokeVoidAsync("cadEditor.initialize", "cad-canvas", "cad-object-list", "cad-import-file", this.GetEditorTexts(), this._editorReference, renderSettings);
         }
 
         public async Task OnShapeChanged(ChangeEventArgs args)
@@ -113,6 +126,31 @@ namespace AsynCUDA13.WebApp.ViewModels
             }
 
             this.AllowCameraBelowGround = allowed;
+            this.NotifyStateChanged(false);
+        }
+
+        public async Task OnRealtimeRenderingChangedAsync(ChangeEventArgs args)
+        {
+            bool enabled = args.Value is true;
+            if (this._disposed || this.RealtimeRendering == enabled)
+            {
+                return;
+            }
+
+            this.RealtimeRendering = enabled;
+            await this.Js.InvokeVoidAsync("cadEditor.setRealtimeRendering", enabled);
+            this.NotifyStateChanged(false);
+        }
+
+        [JSInvokable]
+        public void OnRealtimeRenderingChanged(bool enabled)
+        {
+            if (this._disposed || this.RealtimeRendering == enabled)
+            {
+                return;
+            }
+
+            this.RealtimeRendering = enabled;
             this.NotifyStateChanged(false);
         }
 
@@ -206,7 +244,9 @@ namespace AsynCUDA13.WebApp.ViewModels
             ["importInvalid"] = this._language["CadImportInvalid"],
             ["imported"] = this._language["CadImported"],
             ["importFailed"] = this._language["CadImportFailed"],
-            ["canvasInitFailed"] = this._language["CadCanvasInitFailed"]
+            ["canvasInitFailed"] = this._language["CadCanvasInitFailed"],
+            ["realtimeOn"] = this._language["CadRealtimeRenderingOn"],
+            ["realtimeOff"] = this._language["CadRealtimeRenderingOff"]
         };
 
         private async Task ProcessRenderQueueAsync()
